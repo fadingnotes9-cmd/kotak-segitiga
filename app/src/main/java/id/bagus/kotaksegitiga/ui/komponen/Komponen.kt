@@ -142,7 +142,8 @@ fun AvatarAkun(
 @Composable
 fun KepalaLayar(judul: String, keterangan: String) {
     Column {
-        Text(judul, style = MaterialTheme.typography.headlineMedium)
+        Text(judul, style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(2.dp))
         Text(
             keterangan,
@@ -166,6 +167,13 @@ fun KartuDompetAkun(akun: Akun, onKetuk: () -> Unit, onKetukAvatar: () -> Unit) 
             .background(gradasiLatarPreset(akun.latarKartu, akun.aksen))
             .clickable { onKetuk() }
     ) {
+        if (akun.latarKartu == "latar-terang") {
+            // Preset terang: redupkan supaya teks putih kartu tetap terbaca.
+            Box(
+                Modifier.fillMaxWidth().height(188.dp)
+                    .background(Color.Black.copy(alpha = 0.38f))
+            )
+        }
         if (latarFoto != null) {
             Image(
                 bitmap = latarFoto, contentDescription = null,
@@ -239,8 +247,12 @@ fun KartuDompetAkun(akun: Akun, onKetuk: () -> Unit, onKetukAvatar: () -> Unit) 
             Text(
                 buildString {
                     append(akun.status.label)
-                    append("  •  Terakhir dibuka ${akun.terakhirDibuka}")
-                    akun.wilayahProxy?.let { append("  •  $it") }
+                    append(
+                        if (akun.terakhirDibuka == "Belum dibuka")
+                            "  •  Belum dibuka"
+                        else "  •  Terakhir dibuka ${akun.terakhirDibuka}"
+                    )
+                    append("  •  ${akun.labelProxy}")
                 },
                 color = Color.White.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.labelSmall
@@ -352,11 +364,11 @@ fun DialogKuota(
                     )
                 }
                 Spacer(Modifier.height(Spasi.grup))
-                akun.wilayahProxy?.let { wilayah ->
+                run {
                     Text(
                         buildString {
-                            append("Proxy: $wilayah")
-                            akun.ipTerlihat?.let { append("  •  IP $it") }
+                            append(akun.labelProxy)
+                            akun.ipNyata?.let { append("  •  IP $it") }
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -378,22 +390,33 @@ fun DialogKuota(
                     ) { Text("Buka browser akun ini") }
                     Spacer(Modifier.height(Spasi.grupKecil))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (onAturProxy != null) {
                         androidx.compose.material3.OutlinedButton(
                             onClick = onAturProxy,
-                            modifier = Modifier.heightIn(min = Spasi.sentuhMin)
-                        ) { Text("Atur proxy") }
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = Spasi.sentuhMin)
+                        ) { Text("Atur proxy", maxLines = 1, softWrap = false) }
                     }
                     if (onCekIp != null) {
                         androidx.compose.material3.OutlinedButton(
                             onClick = onCekIp,
-                            modifier = Modifier.heightIn(min = Spasi.sentuhMin)
-                        ) { Text("Cek IP") }
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = Spasi.sentuhMin)
+                        ) { Text("Cek IP", maxLines = 1, softWrap = false) }
                     }
                     if (onHapus != null) {
-                        TextButton(onClick = onHapus) {
-                            Text("Hapus akun", color = MaterialTheme.colorScheme.error)
+                        TextButton(
+                            onClick = onHapus,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = Spasi.sentuhMin)
+                        ) {
+                            Text("Hapus akun", maxLines = 1, softWrap = false,
+                                color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
