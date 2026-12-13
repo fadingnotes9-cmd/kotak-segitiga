@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -74,6 +75,7 @@ import id.bagus.kotaksegitiga.data.PilihanLatarPreset
 import id.bagus.kotaksegitiga.data.StatusAkun
 import id.bagus.kotaksegitiga.data.ambilSandiProxy
 import id.bagus.kotaksegitiga.data.cekIpKeluar
+import id.bagus.kotaksegitiga.data.ujiVpnAkun
 import id.bagus.kotaksegitiga.data.muatAktivitas7Hari
 import id.bagus.kotaksegitiga.data.muatSaklar
 import id.bagus.kotaksegitiga.data.simpanFotoInternal
@@ -271,6 +273,16 @@ fun LayarAkun(
                     )
                 }
             },
+            onUjiVpn = {
+                dialogIp = "Menguji VPN/proxy akun ${akun.nama}…"
+                scope.launch {
+                    val hasil = withContext(Dispatchers.IO) { ujiVpnAkun(context, akun) }
+                    dialogIp = hasil.fold(
+                        onSuccess = { it },
+                        onFailure = { e -> e.message ?: "Uji VPN gagal." }
+                    )
+                }
+            },
             onResetSesi = {
                 dialogPesan = if (resetSesiAkun(akun))
                     "Sesi ${akun.nama} direset. Cookie dan penyimpanan profil akun ini " +
@@ -285,7 +297,7 @@ fun LayarAkun(
     dialogIp?.let { pesan ->
         AlertDialog(
             onDismissRequest = { dialogIp = null },
-            title = { Text("Cek IP") },
+            title = { Text("Cek IP / Uji VPN") },
             text = { Text(pesan, style = MaterialTheme.typography.bodyLarge) },
             confirmButton = {
                 TextButton(onClick = { dialogIp = null }) { Text("Tutup") }
@@ -471,16 +483,70 @@ private fun LembarProxy(
                 .padding(horizontal = Spasi.tepiLayar)
                 .padding(bottom = Spasi.bagian)
         ) {
-            Text("Proxy — ${akun.nama}", style = MaterialTheme.typography.titleMedium)
+            Text("VPN/Proxy — ${akun.nama}", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Satu akun satu proxy stabil. Kata sandi disimpan terenkripsi " +
-                    "Android Keystore. Proxy gagal tidak dialihkan ke IP asli.",
+                "VPN per akun di aplikasi ini berjalan sebagai proxy per akun; " +
+                    "VPN Android sistem hanya bisa satu untuk seluruh HP, tidak " +
+                    "bisa beda per akun. Satu akun satu alamat stabil. Kata sandi " +
+                    "disimpan terenkripsi Android Keystore. Proxy gagal tidak " +
+                    "dialihkan diam-diam ke IP asli.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(Modifier.height(Spasi.grupKecil))
+            Text(
+                "Contoh format isian: host proxy.contoh.com, port 8080, " +
+                    "pengguna dan kata sandi dari penyedia. Tempel konfigurasi " +
+                    "menerima format host:port atau pengguna:sandi@host:port.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(Spasi.grupKecil))
+            val clipboard = LocalClipboardManager.current
+            var pesanTempel by remember { mutableStateOf<String?>(null) }
+            OutlinedButton(
+                onClick = {
+                    val teks = clipboard.getText()?.text?.trim().orEmpty()
+                    val bersih = teks.removePrefix("http://").removePrefix("https://")
+                    val bagian = bersih.substringAfterLast('@')
+                    val kredensial = bersih.substringBeforeLast('@', "")
+                    val hostPort = bagian.split(":")
+                    if (hostPort.size == 2 && hostPort[1].toIntOrNull() != null) {
+                        host = hostPort[0].trim()
+                        port = hostPort[1].trim()
+                        if (kredensial.contains(":")) {
+                            pengguna = kredensial.substringBefore(":")
+                            sandi = kredensial.substringAfter(":")
+                        }
+                        aktif = true
+                        pesanTempel = "Konfigurasi tertempel. Periksa lalu Simpan, " +
+                            "kemudian Uji VPN dari popup akun."
+                    } else {
+                        pesanTempel = "Clipboard tidak berisi format " +
+                            "host:port atau pengguna:sandi@host:port."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) { Text("Tempel konfigurasi dari clipboard") }
+            pesanTempel?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
+            Spacer(Modifier.height(Spasi.grupKecil))
+            Text(
+                "Cara aman mendapatkan VPN/proxy uji coba: ambil dari penyedia " +
+                    "resmi berbayar/uji coba resmi mereka, satu akun satu alamat " +
+                    "stabil, jangan ganti-ganti IP. Jangan pakai proxy publik " +
+                    "gratis acak: lalu lintas akunmu bisa dibaca pemiliknya dan " +
+                    "akun bisa dibatasi. Aplikasi ini tidak menanam proxy atau " +
+                    "kredensial bawaan.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(Spasi.grup))
-            BarisSaklar("Proxy aktif untuk akun ini", aktif) { aktif = it }
+            BarisSaklar("VPN/Proxy aktif untuk akun ini", aktif) { aktif = it }
             Spacer(Modifier.height(Spasi.grupKecil))
             OutlinedTextField(
                 value = host, onValueChange = { host = it },
@@ -513,7 +579,7 @@ private fun LembarProxy(
                     onSimpan(host.trim(), port.toIntOrNull(), pengguna.trim(), sandi, aktif)
                 },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            ) { Text("Simpan proxy") }
+            ) { Text("Simpan VPN/Proxy") }
         }
     }
 }
@@ -1001,7 +1067,7 @@ fun LayarPengaturan(
         }
         item {
             KartuPanel("Tentang") {
-                Text("Kotak Segitiga 0.4.0", style = MaterialTheme.typography.bodyLarge)
+                Text("Kotak Segitiga 0.4.1", style = MaterialTheme.typography.bodyLarge)
                 Text(
                     "Multi-akun Muse seperti referensi, pembedanya chat grup dan " +
                         "transfer skill. Login browser terisolasi dan proxy per akun.",
