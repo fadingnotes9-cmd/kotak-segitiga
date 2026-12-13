@@ -204,7 +204,7 @@ fun KartuDompetAkun(akun: Akun, onKetuk: () -> Unit, onKetukAvatar: () -> Unit) 
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        "${akun.jenis.label}  •  ${akun.paket}",
+                        "Muse  •  ${akun.paket}",
                         color = Color.White.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -239,7 +239,7 @@ fun KartuDompetAkun(akun: Akun, onKetuk: () -> Unit, onKetukAvatar: () -> Unit) 
                     trackColor = Color.White.copy(alpha = 0.30f)
                 )
             } ?: Text(
-                "Ketuk untuk detail sesi",
+                "Kuota belum sinkron — ketuk untuk detail",
                 color = Color.White.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -287,7 +287,7 @@ fun TileAkun(akun: Akun, terpilih: Boolean, onKetuk: () -> Unit) {
                 Text(akun.nama, style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold)
                 Text(
-                    "${akun.jenis.label}  •  ${akun.terakhirDibuka}",
+                    "Muse  •  " + if (akun.terakhirDibuka == "Belum dibuka") "Belum dibuka" else "Terakhir dibuka ${akun.terakhirDibuka}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -296,7 +296,8 @@ fun TileAkun(akun: Akun, terpilih: Boolean, onKetuk: () -> Unit) {
                 Badge { Text("${akun.belumDibaca}") }
                 Spacer(Modifier.width(Spasi.grupKecil))
             }
-            akun.sisaMingguanPersen?.let { sisa ->
+            val sisa = akun.sisaMingguanPersen
+            if (sisa != null) {
                 Text(
                     "$sisa%",
                     style = MaterialTheme.typography.titleMedium,
@@ -305,6 +306,12 @@ fun TileAkun(akun: Akun, terpilih: Boolean, onKetuk: () -> Unit) {
                         sisa <= 30 -> Color(0xFFD97706)
                         else -> Color(0xFF059669)
                     }
+                )
+            } else {
+                Text(
+                    "Belum sinkron",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -319,7 +326,7 @@ fun DialogKuota(
     onBukaBrowser: (() -> Unit)? = null,
     onAturProxy: (() -> Unit)? = null,
     onCekIp: (() -> Unit)? = null,
-    hasilCekIp: String? = null,
+    onResetSesi: (() -> Unit)? = null,
     onHapus: (() -> Unit)? = null
 ) {
     AlertDialog(
@@ -342,7 +349,7 @@ fun DialogKuota(
         text = {
             Column {
                 akun.mingguanTerpakaiPersen?.let { terpakai ->
-                    BarisKuota("Mingguan", terpakai, akun.aksen)
+                    BarisKuota("Weekly (mingguan)", terpakai, akun.aksen)
                     akun.mingguanReset?.let {
                         Text(it, style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -350,7 +357,7 @@ fun DialogKuota(
                     Spacer(Modifier.height(Spasi.grup))
                 }
                 akun.tambahanTerpakaiPersen?.let { terpakai ->
-                    BarisKuota("Tambahan", terpakai, akun.aksen)
+                    BarisKuota("Additional (tambahan)", terpakai, akun.aksen)
                 }
                 akun.tambahanSisa?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium)
@@ -359,7 +366,7 @@ fun DialogKuota(
                     akun.tambahanTerpakaiPersen == null
                 ) {
                     Text(
-                        "Akun situs web, tidak ada kuota token.",
+                        "Belum sinkron — buka Muse untuk menyinkronkan kuota akun ini.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -378,16 +385,12 @@ fun DialogKuota(
                     Text(it, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                hasilCekIp?.let {
-                    Spacer(Modifier.height(Spasi.grupKecil))
-                    Text(it, style = MaterialTheme.typography.bodyMedium)
-                }
                 Spacer(Modifier.height(Spasi.grup))
                 if (onBukaBrowser != null) {
                     androidx.compose.material3.Button(
                         onClick = onBukaBrowser,
                         modifier = Modifier.fillMaxWidth().heightIn(min = Spasi.sentuhMin)
-                    ) { Text("Buka browser akun ini") }
+                    ) { Text("Buka Muse") }
                     Spacer(Modifier.height(Spasi.grupKecil))
                 }
                 Row(
@@ -408,6 +411,20 @@ fun DialogKuota(
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
                             modifier = Modifier.weight(1f).heightIn(min = Spasi.sentuhMin)
                         ) { Text("Cek IP", maxLines = 1, softWrap = false) }
+                    }
+                }
+                Spacer(Modifier.height(Spasi.grupKecil))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onResetSesi != null) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onResetSesi,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = Spasi.sentuhMin)
+                        ) { Text("Reset sesi", maxLines = 1, softWrap = false) }
                     }
                     if (onHapus != null) {
                         TextButton(
@@ -578,12 +595,3 @@ fun LembarAvatarWarna(
     }
 }
 
-@Composable
-fun CatatanContoh() {
-    Text(
-        text = "Akun tersimpan lokal di HP ini. Kuota/grup/proyek masih contoh tahap berikutnya.",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = Spasi.grup)
-    )
-}
