@@ -9,6 +9,19 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.app.DownloadManager
+import android.net.Uri
+import android.os.Environment
+import android.webkit.URLUtil
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import id.bagus.kotaksegitiga.data.cekIpKeluar
+import id.bagus.kotaksegitiga.sesi.cookieAkun
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -67,10 +80,9 @@ import id.bagus.kotaksegitiga.ui.komponen.AvatarAkun
 import id.bagus.kotaksegitiga.ui.tema.Spasi
 
 private val pintasan = listOf(
-    "Cek IP" to "https://api.ipify.org",
-    "Google" to "https://www.google.com",
     "Muse" to "https://muse.ai",
     "Claude" to "https://claude.ai",
+    "Google" to "https://www.google.com",
     "ChatGPT" to "https://chatgpt.com",
     "Instagram" to "https://www.instagram.com",
     "TikTok" to "https://www.tiktok.com",
@@ -81,7 +93,7 @@ private val pintasan = listOf(
 @Composable
 fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
     val context = LocalContext.current
-    var alamat by remember { mutableStateOf("https://api.ipify.org") }
+    var alamat by remember { mutableStateOf("https://muse.ai") }
     var memuat by remember { mutableStateOf(false) }
     var galat by remember { mutableStateOf<String?>(null) }
     var proxySiap by remember { mutableStateOf(false) }
@@ -89,6 +101,8 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
     val terisolasi = remember { multiProfilDidukung() }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var pintasanTampil by remember { mutableStateOf(false) }
+    var dialogIp by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     fun normalisasi(teks: String): String {
         val t = teks.trim()
@@ -201,6 +215,32 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                             )
                         }
                     }
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            dialogIp = "Mengecek IP keluar akun ${akun.nama}…"
+                            scope.launch {
+                                val hasil = withContext(Dispatchers.IO) {
+                                    cekIpKeluar(context, akun)
+                                }
+                                dialogIp = hasil.fold(
+                                    onSuccess = { ip ->
+                                        "IP keluar akun ${akun.nama}:\n$ip\n" +
+                                            if (akun.proxyAktif) "(lewat proxy)"
+                                            else "(koneksi langsung, tanpa proxy)"
+                                    },
+                                    onFailure = { e ->
+                                        "Cek IP gagal: ${e.message ?: "galat jaringan"}." +
+                                            if (akun.proxyAktif)
+                                                " Proxy mungkin mati; TIDAK dialihkan ke IP asli."
+                                            else " Periksa koneksi internet."
+                                    }
+                                )
+                            }
+                        },
+                        label = { Text("Cek IP") },
+                        modifier = Modifier.height(44.dp)
+                    )
                     FilterChip(
                         selected = pintasanTampil,
                         onClick = { pintasanTampil = !pintasanTampil },
@@ -319,6 +359,42 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                                 }
                             }
                         }
+                        setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                            try {
+                                val namaBerkas = URLUtil.guessFileName(
+                                    url, contentDisposition, mimeType
+                                )
+                                val permintaan = DownloadManager.Request(Uri.parse(url))
+                                    .setMimeType(mimeType)
+                                    .addRequestHeader("User-Agent", userAgent)
+                                    .setTitle(namaBerkas)
+                                    .setDescription("Unduhan akun ${akun.nama}")
+                                    .setNotificationVisibility(
+                                        DownloadManager.Request
+                                            .VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                                    )
+                                    .setDestinationInExternalPublicDir(
+                                        Environment.DIRECTORY_DOWNLOADS, namaBerkas
+                                    )
+                                cookieAkun(akun, url)?.let { cookie ->
+                                    permintaan.addRequestHeader("Cookie", cookie)
+                                }
+                                val dm = context.getSystemService(
+                                    android.content.Context.DOWNLOAD_SERVICE
+                                ) as DownloadManager
+                                dm.enqueue(permintaan)
+                                Toast.makeText(
+                                    context, "Unduhan dimulai: $namaBerkas",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    "Unduhan gagal: ${e.message ?: "galat"}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
                         webView = this
                         loadUrl(alamat)
                     }
@@ -336,6 +412,16 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().padding(Spasi.grupKecil)
                 )
             }
+        }
+        dialogIp?.let { pesan ->
+            AlertDialog(
+                onDismissRequest = { dialogIp = null },
+                title = { Text("Cek IP") },
+                text = { Text(pesan, style = MaterialTheme.typography.bodyLarge) },
+                confirmButton = {
+                    TextButton(onClick = { dialogIp = null }) { Text("Tutup") }
+                }
+            )
         }
         if (akun.proxyAktif && !proxyDidukung()) {
             // Sudah ditangani layar blokir di atas; baris ini pengingat jujur.
