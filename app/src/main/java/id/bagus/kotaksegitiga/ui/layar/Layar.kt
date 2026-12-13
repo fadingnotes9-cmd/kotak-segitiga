@@ -1164,7 +1164,7 @@ fun LayarPengaturan(
         }
         item {
             KartuPanel("Tentang") {
-                Text("Kotak Segitiga 0.4.2", style = MaterialTheme.typography.bodyLarge)
+                Text("Kotak Segitiga 0.4.3", style = MaterialTheme.typography.bodyLarge)
                 Text(
                     "Multi-akun Muse seperti referensi, pembedanya chat grup dan " +
                         "transfer skill. Login browser terisolasi dan proxy per akun.",
