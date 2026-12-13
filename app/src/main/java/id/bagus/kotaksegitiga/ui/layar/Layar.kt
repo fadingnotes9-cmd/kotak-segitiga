@@ -68,8 +68,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import id.bagus.kotaksegitiga.data.Akun
-import id.bagus.kotaksegitiga.data.DataContoh
-import id.bagus.kotaksegitiga.data.Grup
 import id.bagus.kotaksegitiga.data.PilihanAksen
 import id.bagus.kotaksegitiga.data.PilihanLatarPreset
 import id.bagus.kotaksegitiga.data.StatusAkun
@@ -83,9 +81,13 @@ import id.bagus.kotaksegitiga.data.simpanFotoInternal
 import id.bagus.kotaksegitiga.data.simpanSaklar
 import id.bagus.kotaksegitiga.data.simpanSandiProxy
 import id.bagus.kotaksegitiga.data.ukurLatensiMuse
-import id.bagus.kotaksegitiga.sesi.hapusProfilAkun
+import id.bagus.kotaksegitiga.data.Approval
+import id.bagus.kotaksegitiga.data.JenisApproval
+import id.bagus.kotaksegitiga.data.StatusApproval
+import id.bagus.kotaksegitiga.data.mintaApproval
+import id.bagus.kotaksegitiga.data.muatKeadaanGrup
+import id.bagus.kotaksegitiga.data.simpanKeadaanGrup
 import id.bagus.kotaksegitiga.sesi.multiProfilDidukung
-import id.bagus.kotaksegitiga.sesi.resetSesiAkun
 import id.bagus.kotaksegitiga.ui.komponen.AvatarAkun
 import id.bagus.kotaksegitiga.ui.komponen.DialogKuota
 import id.bagus.kotaksegitiga.ui.komponen.KartuDompetAkun
@@ -285,12 +287,13 @@ fun LayarAkun(
                 }
             },
             onResetSesi = {
-                dialogPesan = if (resetSesiAkun(akun))
-                    "Sesi ${akun.nama} direset. Cookie dan penyimpanan profil akun ini " +
-                        "dihapus; akun lain tidak terganggu."
-                else
-                    "Reset tidak tersedia: WebView perangkat ini tidak mendukung " +
-                        "multi-profile."
+                mintaApproval(
+                    context, JenisApproval.RESET_SESI,
+                    "Reset sesi akun ${akun.nama} (cookie profil dihapus)", akun.id
+                )
+                dialogPesan = "Permintaan reset sesi ${akun.nama} masuk antrean " +
+                    "approval. Buka tab Monitor, bagian Approval izin, lalu " +
+                    "Setujui untuk menjalankannya atau Tolak untuk membatalkan."
             },
             onHapus = { konfirmasiHapus = akun }
         )
@@ -308,7 +311,7 @@ fun LayarAkun(
     dialogPesan?.let { pesan ->
         AlertDialog(
             onDismissRequest = { dialogPesan = null },
-            title = { Text("Reset sesi") },
+            title = { Text("Approval izin") },
             text = { Text(pesan, style = MaterialTheme.typography.bodyLarge) },
             confirmButton = {
                 TextButton(onClick = { dialogPesan = null }) { Text("Tutup") }
@@ -340,18 +343,24 @@ fun LayarAkun(
             title = { Text("Hapus akun ${akun.nama}?") },
             text = {
                 Text(
-                    "Profil browser, cookie, foto, dan kredensial proxy akun ini " +
-                        "dihapus dari HP. Tindakan ini tidak bisa dibatalkan."
+                    "Penghapusan akun ${akun.nama} masuk antrean approval dulu. " +
+                        "Profil browser, cookie, foto, dan kredensial proxy baru " +
+                        "dihapus setelah kamu menyetujuinya di tab Monitor, " +
+                        "bagian Approval izin."
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    hapusProfilAkun(akun)
-                    onHapusAkun(akun)
+                    mintaApproval(
+                        context, JenisApproval.HAPUS_AKUN,
+                        "Hapus akun ${akun.nama} beserta profil browsernya", akun.id
+                    )
                     konfirmasiHapus = null
                     akunDetail = null
+                    dialogPesan = "Permintaan hapus akun ${akun.nama} masuk " +
+                        "antrean approval di tab Monitor."
                 }) {
-                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                    Text("Minta approval", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -588,7 +597,10 @@ private fun LembarProxy(
 // ---------------- Tab Monitor: angka nyata perangkat ----------------
 
 @Composable
-fun LayarMonitor(daftarAkun: List<Akun>) {
+fun LayarMonitor(
+    daftarAkun: List<Akun>,
+    onEksekusiApproval: (Approval) -> String = { "" }
+) {
     val context = LocalContext.current
     var latensi by remember { mutableStateOf<String>("Mengukur…") }
     LaunchedEffect(Unit) {
@@ -713,6 +725,9 @@ fun LayarMonitor(daftarAkun: List<Akun>) {
             }
         }
         item {
+            BagianApproval(onEksekusiApproval)
+        }
+        item {
             Text(
                 if (multiProfilDidukung())
                     "Sesi login terisolasi per akun (multi-profile WebView aktif)."
@@ -726,6 +741,70 @@ fun LayarMonitor(daftarAkun: List<Akun>) {
             )
         }
         item { Spacer(Modifier.height(Spasi.bagian)) }
+    }
+}
+
+@Composable
+private fun BagianApproval(onEksekusiApproval: (Approval) -> String) {
+    val context = LocalContext.current
+    var keadaan by remember { mutableStateOf(muatKeadaanGrup(context)) }
+    var pesan by remember { mutableStateOf<String?>(null) }
+    fun putuskan(approval: Approval, setuju: Boolean) {
+        val hasil = if (setuju) onEksekusiApproval(approval) else "Ditolak Bagus."
+        val baru = keadaan.copy(approval = keadaan.approval.map {
+            if (it.id == approval.id) it.copy(
+                status = if (setuju) StatusApproval.DISETUJUI
+                else StatusApproval.DITOLAK
+            ) else it
+        })
+        keadaan = baru
+        simpanKeadaanGrup(context, baru)
+        pesan = hasil
+    }
+    KartuPanel("Approval izin") {
+        val menunggu = keadaan.approval.filter {
+            it.status == StatusApproval.MENUNGGU
+        }
+        if (menunggu.isEmpty()) {
+            Text(
+                "Tidak ada permintaan menunggu. Hapus akun, reset sesi, dan " +
+                    "nyalakan VPN masuk antrean ini dulu sebelum dijalankan.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        menunggu.forEach { approval ->
+            Text(
+                "${approval.jenis.label}: ${approval.keterangan}",
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
+                Button(
+                    onClick = { putuskan(approval, true) },
+                    modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                ) { Text("Setujui") }
+                OutlinedButton(
+                    onClick = { putuskan(approval, false) },
+                    modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                ) { Text("Tolak") }
+            }
+            Spacer(Modifier.height(Spasi.grupKecil))
+        }
+        pesan?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(Spasi.grupKecil))
+        }
+        val riwayat = keadaan.approval
+            .filter { it.status != StatusApproval.MENUNGGU }.takeLast(5).reversed()
+        if (riwayat.isNotEmpty()) {
+            Text(
+                "Riwayat: " + riwayat.joinToString("  •  ") {
+                    "${it.jenis.label} (${it.status.label})"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -764,193 +843,6 @@ private fun KartuPanel(judul: String, isi: @Composable () -> Unit) {
             Spacer(Modifier.height(Spasi.grup))
             isi()
         }
-    }
-}
-
-// ---------------- Tab Grup: pembeda kita ----------------
-
-@Composable
-fun LayarGrup() {
-    var grupTerbuka by remember { mutableStateOf<Grup?>(null) }
-    val grup = grupTerbuka
-    if (grup != null) {
-        RuangGrup(grup, onKembali = { grupTerbuka = null })
-        return
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = Spasi.tepiLayar),
-        verticalArrangement = Arrangement.spacedBy(Spasi.grup)
-    ) {
-        item { Spacer(Modifier.height(Spasi.grupKecil)) }
-        item {
-            KepalaLayar(
-                "Grup",
-                "Chat grup antar Muse dan API, kartu skill bisa dipasang semua anggota"
-            )
-        }
-        items(DataContoh.grup, key = { it.id }) { g ->
-            Surface(
-                modifier = Modifier.fillMaxWidth().clickable { grupTerbuka = g },
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-                )
-            ) {
-                Column(Modifier.padding(Spasi.dalamKartu)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            g.nama, style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (g.belumDibaca > 0) Badge { Text("${g.belumDibaca}") }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Mandor: ${g.mandor}  •  ${g.anggota.joinToString(", ")}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(Spasi.grupKecil))
-                    Text(g.pesanTerakhir, style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-        }
-        item {
-            Text(
-                "Daftar grup masih contoh. Chat grup nyata menyusul tahap 3.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        item { Spacer(Modifier.height(Spasi.bagian)) }
-    }
-}
-
-@Composable
-private fun RuangGrup(grup: Grup, onKembali: () -> Unit) {
-    var skillTerpasang by remember { mutableStateOf(false) }
-    var tampilIsiSkill by remember { mutableStateOf(false) }
-    BackHandler { onKembali() }
-    Column(Modifier.fillMaxSize().padding(horizontal = Spasi.tepiLayar)) {
-        Spacer(Modifier.height(Spasi.grupKecil))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onKembali, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
-            }
-            Column(Modifier.weight(1f)) {
-                Text(grup.nama, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Mandor: ${grup.mandor}  •  ${grup.anggota.joinToString(", ")}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        Spacer(Modifier.height(Spasi.grup))
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(Spasi.grup)
-        ) {
-            items(DataContoh.pesanGrup) { pesan ->
-                Column(
-                    Modifier.fillMaxWidth(),
-                    horizontalAlignment = if (pesan.dariSaya) Alignment.End
-                    else Alignment.Start
-                ) {
-                    Text(
-                        pesan.pengirim,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (pesan.dariSaya)
-                            MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Text(
-                            pesan.isi,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(
-                                horizontal = Spasi.dalamKartu, vertical = 10.dp
-                            )
-                        )
-                    }
-                }
-            }
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
-                    Column(Modifier.padding(Spasi.dalamKartu)) {
-                        Text(
-                            "Kartu Skill", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "standar-detail-gajah v2",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            "Standar visual siapa tahu. Semua anggota grup bisa " +
-                                "melihat isi dan memasangnya.\n" +
-                                if (skillTerpasang)
-                                    "Terpasang: SUMO, BagusUlya"
-                                else
-                                    "Terpasang: SUMO  •  belum: BagusUlya",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(Spasi.grup))
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
-                            Button(
-                                onClick = { skillTerpasang = true },
-                                enabled = !skillTerpasang,
-                                modifier = Modifier.heightIn(min = Spasi.sentuhMin)
-                            ) { Text(if (skillTerpasang) "Sudah terpasang" else "Pasang") }
-                            OutlinedButton(
-                                onClick = { tampilIsiSkill = true },
-                                modifier = Modifier.heightIn(min = Spasi.sentuhMin)
-                            ) { Text("Lihat isi") }
-                        }
-                    }
-                }
-            }
-            item {
-                Text(
-                    "Ruang contoh. Chat grup nyata (anggota menjawab paralel, " +
-                        "mengalir seperti chat pribadi) menyusul tahap 3.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            item { Spacer(Modifier.height(Spasi.bagian)) }
-        }
-    }
-    if (tampilIsiSkill) {
-        AlertDialog(
-            onDismissRequest = { tampilIsiSkill = false },
-            title = { Text("standar-detail-gajah v2") },
-            text = {
-                Text(
-                    "Isi skill (contoh): set berlapis padat digambar baru tiap judul, " +
-                        "visual mengikuti narasi kata per kata, subtitle frasa utuh " +
-                        "kata kunci kuning, sinkron dari timestamp VO asli, render " +
-                        "deterministik -14 LUFS. Pemindaian keamanan wajib sebelum " +
-                        "skill aktif pada tahap 4."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { tampilIsiSkill = false }) { Text("Tutup") }
-            }
-        )
     }
 }
 
@@ -1138,9 +1030,20 @@ fun LayarPengaturan(
                 Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
                     Button(
                         onClick = {
-                            val izin = android.net.VpnService.prepare(context)
-                            if (izin != null) peluncurIzinVpn.launch(izin)
-                            else nyalakanWarp()
+                            if (!muatSaklar(context, "vpn_disetujui", false)) {
+                                mintaApproval(
+                                    context, JenisApproval.NYALAKAN_VPN,
+                                    "Nyalakan Uji VPN WARP satu HP"
+                                )
+                                statusWarp = "Permintaan menyalakan VPN masuk " +
+                                    "antrean approval. Setujui di tab Monitor, " +
+                                    "bagian Approval izin, lalu tekan tombol ini lagi."
+                            } else {
+                                simpanSaklar(context, "vpn_disetujui", false)
+                                val izin = android.net.VpnService.prepare(context)
+                                if (izin != null) peluncurIzinVpn.launch(izin)
+                                else nyalakanWarp()
+                            }
                         },
                         modifier = Modifier.heightIn(min = Spasi.sentuhMin)
                     ) { Text("Nyalakan Uji VPN") }
@@ -1164,7 +1067,7 @@ fun LayarPengaturan(
         }
         item {
             KartuPanel("Tentang") {
-                Text("Kotak Segitiga 0.4.3", style = MaterialTheme.typography.bodyLarge)
+                Text("Kotak Segitiga 0.5.0", style = MaterialTheme.typography.bodyLarge)
                 Text(
                     "Multi-akun Muse seperti referensi, pembedanya chat grup dan " +
                         "transfer skill. Login browser terisolasi dan proxy per akun.",
