@@ -50,6 +50,16 @@ data class Akun(
 
     val sisaMingguanPersen: Int?
         get() = mingguanTerpakaiPersen?.let { 100 - it }
+
+    // Label proxy HANYA dari pengaturan nyata akun, bukan data contoh lama.
+    val labelProxy: String
+        get() = if (proxyAktif && !proxyHost.isNullOrBlank())
+            "Proxy ${proxyHost}${proxyPort?.let { ":$it" } ?: ""}"
+        else "Tanpa proxy"
+
+    // IP hanya bila hasil cek nyata; IP contoh bertanda • disembunyikan.
+    val ipNyata: String?
+        get() = ipTerlihat?.takeIf { it.isNotBlank() && !it.contains('•') }
 }
 
 data class Grup(
@@ -120,7 +130,6 @@ object DataContoh {
             mingguanTerpakaiPersen = 38, mingguanReset = "Reset Selasa 15 Des",
             tambahanTerpakaiPersen = 1, tambahanSisa = "Sisa 25 jt token",
             terakhirSinkron = "Sinkron 19.45",
-            wilayahProxy = "Tanpa proxy (utama)"
         ),
         Akun(
             "a2", "BagusUlya", JenisAkun.CLAUDE, PilihanAksen[3],
@@ -129,7 +138,6 @@ object DataContoh {
             mingguanTerpakaiPersen = 72, mingguanReset = "Reset Selasa 15 Des",
             tambahanTerpakaiPersen = 0, tambahanSisa = "Sisa penuh",
             terakhirSinkron = "Sinkron 19.40",
-            wilayahProxy = "Jakarta", ipTerlihat = "103.••.••.14"
         ),
         Akun(
             "a3", "Otak Bawaan Lokal", JenisAkun.API, PilihanAksen[5],
@@ -138,13 +146,11 @@ object DataContoh {
             mingguanTerpakaiPersen = 16, mingguanReset = "Saldo API",
             tambahanSisa = "Saldo ±USD 1,64",
             terakhirSinkron = "Sinkron 19.44",
-            wilayahProxy = "Singapura", ipTerlihat = "128.••.••.7"
         ),
         Akun(
             "a4", "Google Bagus", JenisAkun.WEB, PilihanAksen[6],
             ikonPreset = "orang", status = StatusAkun.BARU,
             terakhirDibuka = "Belum dibuka",
-            wilayahProxy = "Jakarta", ipTerlihat = "103.••.••.21"
         )
     )
 
