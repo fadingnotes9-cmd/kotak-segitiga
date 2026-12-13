@@ -159,6 +159,11 @@ private fun konfigurasiWebView(wv: WebView, akun: Akun) {
         sw.allowFileAccess = false
         sw.blockNetworkLoads = false
     }
+    st.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+    // Hero muse.ai muncul lewat animasi/IntersectionObserver: renderer
+    // tidak boleh dijeda karena WebView dianggap tidak terlihat di Compose.
+    wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+    wv.setOffscreenPreRaster(true)
     terimaCookieAkun(wv, akun)
 }
 
@@ -342,6 +347,30 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        AssistChip(
+                            onClick = {
+                                // Mode kompatibilitas Muse: UA desktop
+                                // Chrome + viewport lebar + muat bersih.
+                                // Jalan keluar bila tampilan mobile Muse
+                                // tetap hitam di WebView perangkat ini.
+                                pintasanTampil = false
+                                sudahMuatBersih = true
+                                galat = null
+                                webView?.let { wv ->
+                                    wv.settings.userAgentString =
+                                        "Mozilla/5.0 (X11; Linux x86_64) " +
+                                        "AppleWebKit/537.36 (KHTML, like Gecko) " +
+                                        "Chrome/131.0.0.0 Safari/537.36"
+                                    wv.settings.useWideViewPort = true
+                                    wv.settings.loadWithOverviewMode = true
+                                    wv.clearCache(true)
+                                    alamat = "https://muse.ai/"
+                                    wv.loadUrl("https://muse.ai/")
+                                }
+                            },
+                            label = { Text("Mode kompatibilitas Muse") },
+                            modifier = Modifier.height(44.dp)
+                        )
                         pintasan.forEach { (label, url) ->
                             AssistChip(
                                 onClick = {
@@ -715,6 +744,8 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                             }
                         }
                         webView = this
+                        onResume()
+                        resumeTimers()
                         loadUrl(alamat)
                     }
                 }
