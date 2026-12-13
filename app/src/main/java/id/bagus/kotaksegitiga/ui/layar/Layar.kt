@@ -1,6 +1,10 @@
 package id.bagus.kotaksegitiga.ui.layar
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,12 +58,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import id.bagus.kotaksegitiga.data.Akun
 import id.bagus.kotaksegitiga.data.DataContoh
 import id.bagus.kotaksegitiga.data.JenisAkun
 import id.bagus.kotaksegitiga.data.PilihanAksen
+import id.bagus.kotaksegitiga.data.PilihanLatarPreset
 import id.bagus.kotaksegitiga.data.StatusAkun
+import id.bagus.kotaksegitiga.data.ambilSandiProxy
+import id.bagus.kotaksegitiga.data.cekIpKeluar
+import id.bagus.kotaksegitiga.data.simpanFotoInternal
+import id.bagus.kotaksegitiga.data.simpanSandiProxy
+import id.bagus.kotaksegitiga.sesi.hapusProfilAkun
+import id.bagus.kotaksegitiga.sesi.multiProfilDidukung
+import id.bagus.kotaksegitiga.sesi.resetSesiAkun
 import id.bagus.kotaksegitiga.ui.komponen.AvatarAkun
 import id.bagus.kotaksegitiga.ui.komponen.CatatanContoh
 import id.bagus.kotaksegitiga.ui.komponen.DialogKuota
@@ -67,9 +81,13 @@ import id.bagus.kotaksegitiga.ui.komponen.KartuDompetAkun
 import id.bagus.kotaksegitiga.ui.komponen.KepalaLayar
 import id.bagus.kotaksegitiga.ui.komponen.LembarAvatarWarna
 import id.bagus.kotaksegitiga.ui.komponen.TileAkun
+import id.bagus.kotaksegitiga.ui.komponen.gradasiLatarPreset
+import id.bagus.kotaksegitiga.ui.komponen.labelLatarPreset
 import id.bagus.kotaksegitiga.ui.tema.ModeTema
 import id.bagus.kotaksegitiga.ui.tema.Spasi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // ---------------- Tab Akun: deck dompet + tile, pola referensi ----------------
 
@@ -78,12 +96,42 @@ import kotlinx.coroutines.launch
 fun LayarAkun(
     daftarAkun: List<Akun>,
     onUbahAkun: (Akun) -> Unit,
-    onTambahAkun: (Akun) -> Unit
+    onTambahAkun: (Akun) -> Unit,
+    onHapusAkun: (Akun) -> Unit = {},
+    onBukaBrowser: (Akun) -> Unit = {}
 ) {
+    val context = LocalContext.current
     var filter by remember { mutableStateOf("Semua") }
     var akunDetail by remember { mutableStateOf<Akun?>(null) }
     var akunAvatar by remember { mutableStateOf<Akun?>(null) }
     var tampilTambah by remember { mutableStateOf(false) }
+    var akunProxy by remember { mutableStateOf<Akun?>(null) }
+    var hasilCekIp by remember { mutableStateOf<String?>(null) }
+    var konfirmasiHapus by remember { mutableStateOf<Akun?>(null) }
+    val peluncurFotoAvatar = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val akun = akunAvatar
+        if (uri != null && akun != null) {
+            val path = simpanFotoInternal(context, uri, "avatar_${akun.id}.jpg", 512)
+            if (path != null) {
+                val baru = akun.copy(fotoPath = path)
+                onUbahAkun(baru); akunAvatar = baru
+            }
+        }
+    }
+    val peluncurFotoLatar = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val akun = akunAvatar
+        if (uri != null && akun != null) {
+            val path = simpanFotoInternal(context, uri, "latar_${akun.id}.jpg", 1280)
+            if (path != null) {
+                val baru = akun.copy(latarKartu = path)
+                onUbahAkun(baru); akunAvatar = baru
+            }
+        }
+    }
     val tersaring = when (filter) {
         "Aktif" -> daftarAkun.filter { it.status == StatusAkun.AKTIF }
         "Baru" -> daftarAkun.filter { it.status == StatusAkun.BARU }
@@ -182,7 +230,80 @@ fun LayarAkun(
     }
 
     akunDetail?.let { akun ->
-        DialogKuota(akun = akun, onTutup = { akunDetail = null })
+        DialogKuota(
+            akun = akun,
+            onTutup = { akunDetail = null; hasilCekIp = null },
+            onBukaBrowser = { akunDetail = null; onBukaBrowser(akun) },
+            onAturProxy = { akunProxy = akun },
+            onCekIp = {
+                hasilCekIp = "Mengecek IP keluar…"
+                scope.launch {
+                    val hasil = withContext(Dispatchers.IO) { cekIpKeluar(context, akun) }
+                    hasilCekIp = hasil.fold(
+                        onSuccess = { ip ->
+                            onUbahAkun(akun.copy(ipTerlihat = ip))
+                            "IP keluar akun ini: $ip" +
+                                if (akun.proxyAktif) " (lewat proxy)" else " (koneksi langsung)"
+                        },
+                        onFailure = { e ->
+                            "Cek IP gagal: ${e.message ?: "galat jaringan"}. " +
+                                if (akun.proxyAktif)
+                                    "Proxy mungkin mati; TIDAK dialihkan ke IP asli."
+                                else "Periksa koneksi."
+                        }
+                    )
+                }
+            },
+            hasilCekIp = hasilCekIp,
+            onHapus = { konfirmasiHapus = akun }
+        )
+    }
+    akunProxy?.let { akun ->
+        LembarProxy(
+            akun = akun,
+            onSimpan = { host, port, pengguna, sandi, aktif ->
+                simpanSandiProxy(context, akun.id, sandi)
+                val baru = akun.copy(
+                    proxyHost = host.ifBlank { null },
+                    proxyPort = port,
+                    proxyPengguna = pengguna.ifBlank { null },
+                    proxyAktif = aktif && host.isNotBlank() && port != null,
+                    wilayahProxy = if (aktif && host.isNotBlank())
+                        "Proxy $host" else "Tanpa proxy"
+                )
+                onUbahAkun(baru)
+                akunProxy = null
+                akunDetail = baru
+            },
+            onTutup = { akunProxy = null }
+        )
+    }
+    konfirmasiHapus?.let { akun ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { konfirmasiHapus = null },
+            title = { Text("Hapus akun ${akun.nama}?") },
+            text = {
+                Text(
+                    "Profil browser, cookie, foto, dan kredensial proxy akun ini " +
+                        "dihapus dari HP. Tindakan ini tidak bisa dibatalkan."
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    hapusProfilAkun(akun)
+                    onHapusAkun(akun)
+                    konfirmasiHapus = null
+                    akunDetail = null
+                }) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { konfirmasiHapus = null }
+                ) { Text("Batal") }
+            }
+        )
     }
     akunAvatar?.let { akun ->
         LembarAvatarWarna(
@@ -195,17 +316,40 @@ fun LayarAkun(
                 val baru = akun.copy(aksen = warna)
                 onUbahAkun(baru); akunAvatar = baru
             },
-            onTutup = { akunAvatar = null }
+            onTutup = { akunAvatar = null },
+            onPilihFoto = {
+                peluncurFotoAvatar.launch(
+                    PickVisualMediaRequest(
+                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                    )
+                )
+            },
+            onHapusFoto = {
+                val baru = akun.copy(fotoPath = null)
+                onUbahAkun(baru); akunAvatar = baru
+            },
+            onPilihLatarPreset = { id ->
+                val baru = akun.copy(latarKartu = id)
+                onUbahAkun(baru); akunAvatar = baru
+            },
+            onPilihLatarFoto = {
+                peluncurFotoLatar.launch(
+                    PickVisualMediaRequest(
+                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                    )
+                )
+            }
         )
     }
     if (tampilTambah) {
         LembarTambahAkun(
-            onSimpan = { nama, aksen ->
+            onSimpan = { nama, aksen, jenis ->
                 onTambahAkun(
                     Akun(
                         id = "a${System.currentTimeMillis()}",
-                        nama = nama, jenis = JenisAkun.CLAUDE, aksen = aksen,
-                        status = StatusAkun.BARU, terakhirDibuka = "Belum dibuka"
+                        nama = nama, jenis = jenis, aksen = aksen,
+                        status = StatusAkun.BARU, terakhirDibuka = "Belum dibuka",
+                        wilayahProxy = "Tanpa proxy"
                     )
                 )
                 tampilTambah = false
@@ -217,9 +361,10 @@ fun LayarAkun(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LembarTambahAkun(onSimpan: (String, Color) -> Unit, onTutup: () -> Unit) {
+private fun LembarTambahAkun(onSimpan: (String, Color, JenisAkun) -> Unit, onTutup: () -> Unit) {
     var nama by remember { mutableStateOf("") }
     var aksen by remember { mutableStateOf(PilihanAksen[0]) }
+    var jenis by remember { mutableStateOf(JenisAkun.WEB) }
     ModalBottomSheet(onDismissRequest = onTutup) {
         Column(
             Modifier.fillMaxWidth()
@@ -234,6 +379,19 @@ private fun LembarTambahAkun(onSimpan: (String, Color) -> Unit, onTutup: () -> U
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            Spacer(Modifier.height(Spasi.grup))
+            Text("Jenis akun", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(Spasi.grupKecil))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
+                JenisAkun.entries.forEach { j ->
+                    FilterChip(
+                        selected = jenis == j,
+                        onClick = { jenis = j },
+                        label = { Text(j.label) },
+                        modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                    )
+                }
+            }
             Spacer(Modifier.height(Spasi.grup))
             Text("Aksen warna kartu", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(Spasi.grupKecil))
@@ -251,16 +409,84 @@ private fun LembarTambahAkun(onSimpan: (String, Color) -> Unit, onTutup: () -> U
             }
             Spacer(Modifier.height(Spasi.grup))
             Button(
-                onClick = { if (nama.isNotBlank()) onSimpan(nama.trim(), aksen) },
+                onClick = { if (nama.isNotBlank()) onSimpan(nama.trim(), aksen, jenis) },
                 enabled = nama.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             ) { Text("Simpan akun") }
             Text(
-                "Login sesi nyata masuk tahap 2.",
+                "Setelah tersimpan, ketuk kartu untuk membuka browser, mengatur " +
+                    "proxy, dan cek IP akun ini.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = Spasi.grupKecil)
             )
+        }
+    }
+}
+
+// Lembar atur proxy per akun. Kata sandi disimpan terenkripsi Keystore.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LembarProxy(
+    akun: Akun,
+    onSimpan: (String, Int?, String, String, Boolean) -> Unit,
+    onTutup: () -> Unit
+) {
+    val context = LocalContext.current
+    var host by remember { mutableStateOf(akun.proxyHost ?: "") }
+    var port by remember { mutableStateOf(akun.proxyPort?.toString() ?: "") }
+    var pengguna by remember { mutableStateOf(akun.proxyPengguna ?: "") }
+    var sandi by remember { mutableStateOf(ambilSandiProxy(context, akun.id)) }
+    var aktif by remember { mutableStateOf(akun.proxyAktif) }
+    ModalBottomSheet(onDismissRequest = onTutup) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = Spasi.tepiLayar)
+                .padding(bottom = Spasi.bagian)
+        ) {
+            Text("Proxy — ${akun.nama}", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Satu akun satu proxy stabil. Kata sandi disimpan terenkripsi " +
+                    "Android Keystore. Proxy gagal tidak dialihkan ke IP asli.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(Spasi.grup))
+            BarisSaklar("Proxy aktif untuk akun ini", aktif) { aktif = it }
+            Spacer(Modifier.height(Spasi.grupKecil))
+            OutlinedTextField(
+                value = host, onValueChange = { host = it },
+                label = { Text("Host proxy (mis. proxy.contoh.com)") },
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(Spasi.grupKecil))
+            OutlinedTextField(
+                value = port, onValueChange = { port = it.filter { c -> c.isDigit() } },
+                label = { Text("Port (mis. 8080)") },
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(Spasi.grupKecil))
+            OutlinedTextField(
+                value = pengguna, onValueChange = { pengguna = it },
+                label = { Text("Pengguna (bila ada)") },
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(Spasi.grupKecil))
+            OutlinedTextField(
+                value = sandi, onValueChange = { sandi = it },
+                label = { Text("Kata sandi (bila ada)") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(Spasi.grup))
+            Button(
+                onClick = {
+                    onSimpan(host.trim(), port.toIntOrNull(), pengguna.trim(), sandi, aktif)
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) { Text("Simpan proxy") }
         }
     }
 }
@@ -387,7 +613,7 @@ private fun KartuPanel(judul: String, isi: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LayarSesi(daftarAkun: List<Akun>) {
+fun LayarSesi(daftarAkun: List<Akun>, onBukaBrowser: (Akun) -> Unit = {}) {
     var bagian by remember { mutableIntStateOf(0) }
     val labelBagian = listOf("Grup", "Proyek", "Vonis", "Sesi")
     Column(Modifier.fillMaxSize().padding(horizontal = Spasi.tepiLayar)) {
@@ -409,7 +635,7 @@ fun LayarSesi(daftarAkun: List<Akun>) {
             0 -> DaftarGrup()
             1 -> DaftarProyek()
             2 -> DaftarVonis()
-            else -> DaftarSesiAkun(daftarAkun)
+            else -> DaftarSesiAkun(daftarAkun, onBukaBrowser)
         }
     }
 }
@@ -541,14 +767,27 @@ private fun DaftarVonis() {
 }
 
 @Composable
-private fun DaftarSesiAkun(daftarAkun: List<Akun>) {
+private fun DaftarSesiAkun(daftarAkun: List<Akun>, onBukaBrowser: (Akun) -> Unit) {
+    var pesan by remember { mutableStateOf<String?>(null) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(Spasi.grup)) {
         item {
             Text(
-                "Sesi login terisolasi per akun. Reset dan hapus sesi nyata masuk tahap 2.",
+                if (multiProfilDidukung())
+                    "Sesi login terisolasi per akun (multi-profile WebView aktif). " +
+                        "Reset menghapus cookie dan penyimpanan profil akun itu saja."
+                else
+                    "WebView perangkat ini TIDAK mendukung multi-profile: sesi akun " +
+                        "berbagi profil bawaan. Perbarui Android System WebView/Chrome.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (multiProfilDidukung())
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.error
             )
+            pesan?.let {
+                Spacer(Modifier.height(Spasi.grupKecil))
+                Text(it, style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary)
+            }
         }
         items(daftarAkun, key = { it.id }) { akun ->
             KartuPanel(akun.nama) {
@@ -570,14 +809,19 @@ private fun DaftarSesiAkun(daftarAkun: List<Akun>) {
                 }
                 Spacer(Modifier.height(Spasi.grup))
                 Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
-                    OutlinedButton(onClick = {},
+                    Button(onClick = { onBukaBrowser(akun) },
                         modifier = Modifier.heightIn(min = Spasi.sentuhMin)) {
-                        Text("Reset sesi")
+                        Text("Buka browser")
                     }
-                    OutlinedButton(onClick = {},
-                        modifier = Modifier.heightIn(min = Spasi.sentuhMin)) {
-                        Text("Hapus profil")
-                    }
+                    OutlinedButton(
+                        onClick = {
+                            pesan = if (resetSesiAkun(akun))
+                                "Sesi ${akun.nama} direset. Akun lain tidak terganggu."
+                            else
+                                "Reset tidak tersedia: multi-profile tidak didukung perangkat ini."
+                        },
+                        modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                    ) { Text("Reset sesi") }
                 }
             }
         }
@@ -589,7 +833,21 @@ private fun DaftarSesiAkun(daftarAkun: List<Akun>) {
 // ---------------- Tab Pengaturan ----------------
 
 @Composable
-fun LayarPengaturan(modeTema: ModeTema, onModeTema: (ModeTema) -> Unit) {
+fun LayarPengaturan(
+    modeTema: ModeTema,
+    onModeTema: (ModeTema) -> Unit,
+    latarAplikasi: String? = null,
+    onLatarAplikasi: (String?) -> Unit = {}
+) {
+    val context = LocalContext.current
+    val peluncurLatar = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val path = simpanFotoInternal(context, uri, "latar_aplikasi.jpg", 1600)
+            if (path != null) onLatarAplikasi(path)
+        }
+    }
     var pantauLatar by remember { mutableStateOf(true) }
     var bunyiGeser by remember { mutableStateOf(false) }
     LazyColumn(
@@ -617,6 +875,79 @@ fun LayarPengaturan(modeTema: ModeTema, onModeTema: (ModeTema) -> Unit) {
             }
         }
         item {
+            KartuPanel("Latar aplikasi") {
+                Text(
+                    "Preset atau foto custom dari galeri. Overlay redup otomatis " +
+                        "menjaga teks tetap terbaca.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(Spasi.grup))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
+                    PilihanLatarPreset.take(4).forEach { id ->
+                        Box(
+                            Modifier.size(56.dp, 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    gradasiLatarPreset(id, PilihanAksen[0])
+                                )
+                                .border(
+                                    width = if (latarAplikasi == id) 3.dp else 0.dp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onLatarAplikasi(id) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(labelLatarPreset(id), color = Color.White,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(Spasi.grupKecil))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
+                    PilihanLatarPreset.drop(4).forEach { id ->
+                        Box(
+                            Modifier.size(56.dp, 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    gradasiLatarPreset(id, PilihanAksen[0])
+                                )
+                                .border(
+                                    width = if (latarAplikasi == id) 3.dp else 0.dp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onLatarAplikasi(id) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(labelLatarPreset(id), color = Color.White,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(Spasi.grup))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
+                    OutlinedButton(
+                        onClick = {
+                            peluncurLatar.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                    ) { Text("Foto custom") }
+                    if (latarAplikasi != null) {
+                        OutlinedButton(
+                            onClick = { onLatarAplikasi(null) },
+                            modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                        ) { Text("Tanpa latar") }
+                    }
+                }
+            }
+        }
+        item {
             KartuPanel("Kantor") {
                 BarisSaklar("Pantau pesan latar belakang", pantauLatar) { pantauLatar = it }
                 BarisSaklar("Bunyi geser kartu", bunyiGeser) { bunyiGeser = it }
@@ -624,7 +955,7 @@ fun LayarPengaturan(modeTema: ModeTema, onModeTema: (ModeTema) -> Unit) {
         }
         item {
             KartuPanel("Tentang") {
-                Text("Kotak Segitiga 0.2.0",
+                Text("Kotak Segitiga 0.3.0",
                     style = MaterialTheme.typography.bodyLarge)
                 Text(
                     "Ruang multi-AI: chat grup, kartu skill, login browser " +
