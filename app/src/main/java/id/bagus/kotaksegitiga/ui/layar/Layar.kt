@@ -76,6 +76,7 @@ import id.bagus.kotaksegitiga.data.StatusAkun
 import id.bagus.kotaksegitiga.data.ambilSandiProxy
 import id.bagus.kotaksegitiga.data.cekIpKeluar
 import id.bagus.kotaksegitiga.data.ujiVpnAkun
+import id.bagus.kotaksegitiga.vpn.WarpVpn
 import id.bagus.kotaksegitiga.data.muatAktivitas7Hari
 import id.bagus.kotaksegitiga.data.muatSaklar
 import id.bagus.kotaksegitiga.data.simpanFotoInternal
@@ -1066,8 +1067,104 @@ fun LayarPengaturan(
             }
         }
         item {
+            KartuPanel("Uji VPN WARP (satu HP)") {
+                var statusWarp by remember {
+                    mutableStateOf(
+                        if (WarpVpn.tersambung) "Status: tersambung"
+                        else "Status: terputus"
+                    )
+                }
+                var ipSebelum by remember { mutableStateOf<String?>(null) }
+                var ipSesudah by remember { mutableStateOf<String?>(null) }
+                val scopeWarp = rememberCoroutineScope()
+                fun nyalakanWarp() {
+                    statusWarp = "Mendaftarkan perangkat WARP dan menyalakan tunnel…"
+                    scopeWarp.launch {
+                        ipSebelum = withContext(Dispatchers.IO) {
+                            runCatching {
+                                java.net.URL("https://api.ipify.org")
+                                    .readText().trim()
+                            }.getOrNull()
+                        }
+                        val hasil = withContext(Dispatchers.IO) {
+                            WarpVpn.nyalakan(context)
+                        }
+                        statusWarp = hasil.fold(
+                            onSuccess = { "Status: tersambung (WARP satu HP)" },
+                            onFailure = { e -> e.message ?: "Uji VPN WARP gagal." }
+                        )
+                        if (hasil.isSuccess) {
+                            kotlinx.coroutines.delay(2500)
+                            ipSesudah = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    java.net.URL("https://api.ipify.org")
+                                        .readText().trim()
+                                }.getOrNull()
+                            }
+                        }
+                    }
+                }
+                val peluncurIzinVpn = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult()
+                ) { hasil ->
+                    if (hasil.resultCode == android.app.Activity.RESULT_OK) {
+                        nyalakanWarp()
+                    } else {
+                        statusWarp = "Izin VPN ditolak. Uji VPN tidak dinyalakan."
+                    }
+                }
+                Text(
+                    "WARP berlaku satu HP untuk semua akun, bukan beda per " +
+                        "akun. Untuk beda alamat per akun pakai VPN/Proxy di " +
+                        "popup tiap akun. Izin VPN Android hanya diminta saat " +
+                        "tombol ini ditekan. Pendaftaran WARP gratis memakai " +
+                        "jalur yang bisa berubah sewaktu-waktu; bila gagal, " +
+                        "alasannya tampil apa adanya.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(Spasi.grupKecil))
+                Text(statusWarp, style = MaterialTheme.typography.bodyLarge)
+                ipSebelum?.let {
+                    Text("IP sebelum: $it", style = MaterialTheme.typography.bodyMedium)
+                }
+                ipSesudah?.let {
+                    Text(
+                        "IP sesudah tersambung: $it",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                Spacer(Modifier.height(Spasi.grup))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
+                    Button(
+                        onClick = {
+                            val izin = android.net.VpnService.prepare(context)
+                            if (izin != null) peluncurIzinVpn.launch(izin)
+                            else nyalakanWarp()
+                        },
+                        modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                    ) { Text("Nyalakan Uji VPN") }
+                    OutlinedButton(
+                        onClick = {
+                            scopeWarp.launch {
+                                val hasil = withContext(Dispatchers.IO) {
+                                    WarpVpn.matikan(context)
+                                }
+                                statusWarp = hasil.fold(
+                                    onSuccess = { "Status: terputus" },
+                                    onFailure = { e -> e.message ?: "Gagal mematikan." }
+                                )
+                                ipSesudah = null
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                    ) { Text("Matikan") }
+                }
+            }
+        }
+        item {
             KartuPanel("Tentang") {
-                Text("Kotak Segitiga 0.4.1", style = MaterialTheme.typography.bodyLarge)
+                Text("Kotak Segitiga 0.4.2", style = MaterialTheme.typography.bodyLarge)
                 Text(
                     "Multi-akun Muse seperti referensi, pembedanya chat grup dan " +
                         "transfer skill. Login browser terisolasi dan proxy per akun.",
