@@ -101,3 +101,19 @@ fun hapusProfilAkun(akun: Akun) {
     if (!multiProfilDidukung()) return
     runCatching { ProfileStore.getInstance().deleteProfile(namaProfil(akun)) }
 }
+
+/** Cookie akun untuk unduhan berkas (DownloadManager meneruskan cookie ini). */
+fun cookieAkun(akun: Akun, url: String): String? {
+    return try {
+        if (multiProfilDidukung()) {
+            ProfileStore.getInstance().getProfile(namaProfil(akun))
+                ?.cookieManager?.getCookie(url)
+                ?: android.webkit.CookieManager.getInstance().getCookie(url)
+        } else {
+            android.webkit.CookieManager.getInstance().getCookie(url)
+        }
+    } catch (e: Exception) {
+        runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }
+            .getOrNull()
+    }
+}
