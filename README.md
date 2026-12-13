@@ -1,17 +1,20 @@
 # Kotak Segitiga
 
-Aplikasi Android baru milik Bagus: ruang kerja multi-AI yang ringan —
-chat grup antar Muse dan API lain selancar chat pribadi, kartu skill
-di grup, login browser terisolasi per akun, proxy stabil per akun,
-ruang proyek per lini, kotak vonis, kotak VO, papan slot, monitor kuota.
+Aplikasi Android milik Bagus: multi-akun Muse sederhana seperti pola
+referensi Muse Multi, pembedanya chat grup antar Muse dan API lain
+serta transfer skill lewat kartu skill di grup. Login browser terisolasi
+per akun, proxy stabil per akun, unduhan berkas dari browser.
 
-Berdiri sendiri, **bukan** upgrade SUMO. Blueprint lengkap: [BLUEPRINT.md](BLUEPRINT.md).
+Berdiri sendiri, **bukan** upgrade SUMO. Blueprint: [BLUEPRINT.md](BLUEPRINT.md).
 
 - Package: `id.bagus.kotaksegitiga`
 - Kotlin + Jetpack Compose + Material 3, min SDK 26
-- Build APK lewat GitHub Actions (`.github/workflows/build-apk.yml`)
+- Build APK lewat GitHub Actions
 
 ## Status
 
-Tahap 1 — kerangka: empat tab (Akun, Grup, Proyek, Vonis) dengan data
-contoh yang ditandai jelas. Backend masuk per tahap sesuai blueprint.
+Versi 0.4.0 — empat tab sederhana: Akun (deck kartu geser + tile mini,
+popup kuota Weekly/Additional), Monitor (RAM, ruang bebas, latensi
+muse.ai, aktivitas 7 hari, kuota per akun), Grup (daftar grup, ruang
+chat, kartu skill; chat nyata tahap 3), Pengaturan (tema, latar, saklar).
+Tidak ada halaman Proyek/Vonis/Sesi.
