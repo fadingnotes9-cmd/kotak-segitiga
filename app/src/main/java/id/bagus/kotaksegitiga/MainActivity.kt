@@ -43,6 +43,10 @@ import id.bagus.kotaksegitiga.data.muatAkun
 import id.bagus.kotaksegitiga.data.muatLatarAplikasi
 import id.bagus.kotaksegitiga.data.simpanAkun
 import id.bagus.kotaksegitiga.data.simpanLatarAplikasi
+import id.bagus.kotaksegitiga.data.JenisApproval
+import id.bagus.kotaksegitiga.data.simpanSaklar
+import id.bagus.kotaksegitiga.sesi.hapusProfilAkun
+import id.bagus.kotaksegitiga.sesi.resetSesiAkun
 import id.bagus.kotaksegitiga.ui.browser.LayarBrowserAkun
 import id.bagus.kotaksegitiga.ui.komponen.bitmapDariPath
 import id.bagus.kotaksegitiga.ui.komponen.gradasiLatarPreset
@@ -175,8 +179,51 @@ private fun AplikasiKotakSegitiga(modeTema: ModeTema, onModeTema: (ModeTema) -> 
                             akunBrowser = baru
                         }
                     )
-                    1 -> LayarMonitor(daftarAkun)
-                    2 -> LayarGrup()
+                    1 -> LayarMonitor(
+                        daftarAkun = daftarAkun,
+                        onEksekusiApproval = { approval ->
+                            when (approval.jenis) {
+                                JenisApproval.HAPUS_AKUN -> {
+                                    val akun = daftarAkun.firstOrNull {
+                                        it.id == approval.akunId
+                                    }
+                                    if (akun == null) {
+                                        "Akun sudah tidak ada, tidak ada yang dihapus."
+                                    } else {
+                                        hapusProfilAkun(akun)
+                                        daftarAkun.removeAll { it.id == akun.id }
+                                        hapusSandiProxy(context, akun.id)
+                                        akun.fotoPath?.let {
+                                            runCatching { File(it).delete() }
+                                        }
+                                        simpan()
+                                        "Akun ${akun.nama} dihapus sesuai approval."
+                                    }
+                                }
+                                JenisApproval.RESET_SESI -> {
+                                    val akun = daftarAkun.firstOrNull {
+                                        it.id == approval.akunId
+                                    }
+                                    when {
+                                        akun == null ->
+                                            "Akun sudah tidak ada."
+                                        resetSesiAkun(akun) ->
+                                            "Sesi ${akun.nama} direset sesuai approval; " +
+                                                "akun lain tidak terganggu."
+                                        else ->
+                                            "Reset tidak tersedia: WebView perangkat " +
+                                                "ini tidak mendukung multi-profile."
+                                    }
+                                }
+                                JenisApproval.NYALAKAN_VPN -> {
+                                    simpanSaklar(context, "vpn_disetujui", true)
+                                    "VPN disetujui. Buka Pengaturan, tekan " +
+                                        "Nyalakan Uji VPN untuk menjalankannya."
+                                }
+                            }
+                        }
+                    )
+                    2 -> LayarGrup(namaAkunWebView = daftarAkun.map { it.nama })
                     else -> LayarPengaturan(
                         modeTema = modeTema,
                         onModeTema = onModeTema,
