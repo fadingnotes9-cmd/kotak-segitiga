@@ -326,6 +326,7 @@ fun DialogKuota(
     onBukaBrowser: (() -> Unit)? = null,
     onAturProxy: (() -> Unit)? = null,
     onCekIp: (() -> Unit)? = null,
+    onUjiVpn: (() -> Unit)? = null,
     onResetSesi: (() -> Unit)? = null,
     onHapus: (() -> Unit)? = null
 ) {
@@ -385,6 +386,15 @@ fun DialogKuota(
                     Text(it, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Spacer(Modifier.height(Spasi.grupKecil))
+                Text(
+                    "VPN/Proxy akun ini: " + akun.labelProxy +
+                        ". VPN per akun di aplikasi ini berjalan sebagai proxy " +
+                        "per akun; VPN Android sistem hanya bisa satu untuk " +
+                        "seluruh HP, tidak bisa beda per akun.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.height(Spasi.grup))
                 if (onBukaBrowser != null) {
                     androidx.compose.material3.Button(
@@ -403,7 +413,7 @@ fun DialogKuota(
                             onClick = onAturProxy,
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
                             modifier = Modifier.weight(1f).heightIn(min = Spasi.sentuhMin)
-                        ) { Text("Atur proxy", maxLines = 1, softWrap = false) }
+                        ) { Text("Atur VPN/Proxy", maxLines = 1, softWrap = false) }
                     }
                     if (onCekIp != null) {
                         androidx.compose.material3.OutlinedButton(
@@ -412,6 +422,13 @@ fun DialogKuota(
                             modifier = Modifier.weight(1f).heightIn(min = Spasi.sentuhMin)
                         ) { Text("Cek IP", maxLines = 1, softWrap = false) }
                     }
+                }
+                if (onUjiVpn != null) {
+                    Spacer(Modifier.height(Spasi.grupKecil))
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onUjiVpn,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = Spasi.sentuhMin)
+                    ) { Text("Uji VPN akun ini", maxLines = 1, softWrap = false) }
                 }
                 Spacer(Modifier.height(Spasi.grupKecil))
                 Row(
