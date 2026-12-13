@@ -160,10 +160,45 @@ fun simpanFotoInternal(
 
 // ---- Cek IP keluar akun (lewat proxy akun bila aktif) ----
 // Proxy gagal = galat jelas, TIDAK jatuh ke koneksi langsung.
-fun cekIpKeluar(context: Context, akun: Akun): Result<String> {
+fun cekIpKeluar(context: Context, akun: Akun): Result<String> =
+    cekIp(context, akun, paksaProxy = false)
+
+// Uji VPN/proxy akun: IP sebelum (koneksi langsung) vs sesudah (lewat
+// proxy akun). Gagal = pesan jelas, TIDAK jatuh diam-diam ke IP asli.
+fun ujiVpnAkun(context: Context, akun: Akun): Result<String> {
+    if (akun.proxyHost.isNullOrBlank() || akun.proxyPort == null) {
+        return Result.failure(IllegalStateException(
+            "VPN/proxy akun ini belum diisi. Ketuk Atur VPN/Proxy, isi host " +
+                "dan port dari penyedia resmi, lalu uji lagi."))
+    }
+    val sebelum = cekIp(context, akun.copy(proxyAktif = false), paksaProxy = false)
+    val sesudah = cekIp(context, akun, paksaProxy = true)
+    return sesudah.fold(
+        onSuccess = { ipSesudah ->
+            val ipSebelum = sebelum.getOrNull() ?: "(tidak terbaca)"
+            if (ipSesudah == ipSebelum) Result.failure(IllegalStateException(
+                "IP sebelum: $ipSebelum\nIP sesudah: $ipSesudah\n" +
+                    "GAGAL: IP tidak berubah, proxy tidak bekerja untuk akun ini."))
+            else Result.success(
+                "IP sebelum (langsung): $ipSebelum\n" +
+                    "IP sesudah (VPN/proxy akun): $ipSesudah\n" +
+                    "LOLOS: alamat keluar akun ini berbeda lewat proxy-nya.")
+        },
+        onFailure = { e ->
+            Result.failure(IllegalStateException(
+                "IP sebelum (langsung): ${sebelum.getOrNull() ?: "(tidak terbaca)"}\n" +
+                    "GAGAL lewat VPN/proxy: ${e.message ?: "galat jaringan"}.\n" +
+                    "Koneksi TIDAK dialihkan diam-diam ke IP asli. Periksa host, " +
+                    "port, pengguna, dan kata sandi proxy."))
+        }
+    )
+}
+
+private fun cekIp(context: Context, akun: Akun, paksaProxy: Boolean): Result<String> {
+    val lewatProxy = paksaProxy || akun.proxyAktif
     return try {
         val url = URL("https://api.ipify.org")
-        val koneksi = if (akun.proxyAktif && !akun.proxyHost.isNullOrBlank() &&
+        val koneksi = if (lewatProxy && !akun.proxyHost.isNullOrBlank() &&
             akun.proxyPort != null
         ) {
             val proxy = Proxy(
@@ -176,7 +211,7 @@ fun cekIpKeluar(context: Context, akun: Akun): Result<String> {
         }
         koneksi.connectTimeout = 8000
         koneksi.readTimeout = 8000
-        if (akun.proxyAktif && !akun.proxyPengguna.isNullOrBlank()) {
+        if (lewatProxy && !akun.proxyPengguna.isNullOrBlank()) {
             val sandi = ambilSandiProxy(context, akun.id)
             val token = Base64.getEncoder()
                 .encodeToString("${akun.proxyPengguna}:$sandi".toByteArray())
