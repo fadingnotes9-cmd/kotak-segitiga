@@ -163,7 +163,7 @@ private fun konfigurasiWebView(wv: WebView, akun: Akun) {
     // Hero muse.ai muncul lewat animasi/IntersectionObserver: renderer
     // tidak boleh dijeda karena WebView dianggap tidak terlihat di Compose.
     wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
-    wv.setOffscreenPreRaster(true)
+    st.setOffscreenPreRaster(true)
     terimaCookieAkun(wv, akun)
 }
 
