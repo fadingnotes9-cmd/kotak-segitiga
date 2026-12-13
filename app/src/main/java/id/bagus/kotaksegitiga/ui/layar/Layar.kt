@@ -6,6 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import id.bagus.kotaksegitiga.data.Akun
 import id.bagus.kotaksegitiga.data.DataContoh
 import id.bagus.kotaksegitiga.data.JenisAkun
+import id.bagus.kotaksegitiga.data.JenisAntrean
 import id.bagus.kotaksegitiga.data.PilihanAksen
 import id.bagus.kotaksegitiga.data.PilihanLatarPreset
 import id.bagus.kotaksegitiga.data.StatusAkun
@@ -80,7 +83,6 @@ import id.bagus.kotaksegitiga.ui.komponen.DialogKuota
 import id.bagus.kotaksegitiga.ui.komponen.KartuDompetAkun
 import id.bagus.kotaksegitiga.ui.komponen.KepalaLayar
 import id.bagus.kotaksegitiga.ui.komponen.LembarAvatarWarna
-import id.bagus.kotaksegitiga.ui.komponen.TileAkun
 import id.bagus.kotaksegitiga.ui.komponen.gradasiLatarPreset
 import id.bagus.kotaksegitiga.ui.komponen.labelLatarPreset
 import id.bagus.kotaksegitiga.ui.tema.ModeTema
@@ -204,21 +206,95 @@ fun LayarAkun(
                         }
                     }
                 }
-                items(tersaring, key = { it.id }) { akun ->
-                    TileAkun(
-                        akun = akun,
-                        terpilih = tersaring.getOrNull(pagerState.currentPage)?.id == akun.id,
-                        onKetuk = {
-                            scope.launch {
-                                pagerState.animateScrollToPage(tersaring.indexOf(akun))
+                // Chip avatar kecil: lompat antar akun tanpa daftar duplikat.
+                item {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spasi.grup)
+                    ) {
+                        tersaring.forEachIndexed { indeks, akun ->
+                            val terpilih = pagerState.currentPage == indeks
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.width(64.dp)
+                                    .clickable {
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(indeks)
+                                        }
+                                    }
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Box(
+                                    Modifier.size(52.dp).clip(CircleShape)
+                                        .border(
+                                            width = if (terpilih) 2.5.dp else 1.dp,
+                                            color = if (terpilih) akun.aksen
+                                            else MaterialTheme.colorScheme.outline,
+                                            shape = CircleShape
+                                        )
+                                        .padding(3.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AvatarAkun(akun, ukuran = 44)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    akun.nama,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    color = if (terpilih)
+                                        MaterialTheme.colorScheme.onBackground
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            akunDetail = akun
                         }
-                    )
+                    }
+                }
+                // Panel perhatian menggantikan daftar akun duplikat.
+                // Isi masih data contoh sampai tahap proyek nyata.
+                item {
+                    KartuPanel("Perlu perhatian hari ini") {
+                        val vonis = DataContoh.antrean
+                            .filter { it.jenis == JenisAntrean.VONIS }
+                        val vo = DataContoh.antrean
+                            .filter { it.jenis == JenisAntrean.VO }
+                        val slotBerikut = DataContoh.slot.firstOrNull { it.terisi }
+                        val grupJalan = DataContoh.grup.firstOrNull()
+                        BarisPerhatian(
+                            "Vonis menunggu",
+                            vonis.firstOrNull()?.let { "${it.judul} — ${it.keterangan}" }
+                                ?: "Tidak ada"
+                        )
+                        BarisPerhatian(
+                            "VO menunggu",
+                            vo.firstOrNull()?.let { "${it.judul} — ${it.keterangan}" }
+                                ?: "Tidak ada"
+                        )
+                        BarisPerhatian(
+                            "Slot tayang berikutnya",
+                            slotBerikut?.let { "${it.jam} ${it.lini} — ${it.isi}" }
+                                ?: "Belum ada"
+                        )
+                        BarisPerhatian(
+                            "Grup berjalan",
+                            grupJalan?.let { "${it.nama} — ${it.pesanTerakhir}" }
+                                ?: "Belum ada"
+                        )
+                        Spacer(Modifier.height(Spasi.grupKecil))
+                        Text(
+                            "Data contoh — tersambung nyata pada tahap proyek.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
-            item { CatatanContoh() }
-            item { Spacer(Modifier.height(88.dp)) }
+            item {
+                // Ruang kanan-bawah supaya teks tidak tertutup tombol tambah.
+                Box(Modifier.padding(end = 76.dp)) { CatatanContoh() }
+            }
+            item { Spacer(Modifier.height(112.dp)) }
         }
         FloatingActionButton(
             onClick = { tampilTambah = true },
@@ -268,8 +344,7 @@ fun LayarAkun(
                     proxyPort = port,
                     proxyPengguna = pengguna.ifBlank { null },
                     proxyAktif = aktif && host.isNotBlank() && port != null,
-                    wilayahProxy = if (aktif && host.isNotBlank())
-                        "Proxy $host" else "Tanpa proxy"
+                    wilayahProxy = null, ipTerlihat = null
                 )
                 onUbahAkun(baru)
                 akunProxy = null
@@ -349,12 +424,33 @@ fun LayarAkun(
                         id = "a${System.currentTimeMillis()}",
                         nama = nama, jenis = jenis, aksen = aksen,
                         status = StatusAkun.BARU, terakhirDibuka = "Belum dibuka",
-                        wilayahProxy = "Tanpa proxy"
                     )
                 )
                 tampilTambah = false
             },
             onTutup = { tampilTambah = false }
+        )
+    }
+}
+
+@Composable
+private fun BarisPerhatian(label: String, isi: String) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Spasi.sentuhMin)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.width(132.dp)
+        )
+        Text(
+            isi,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
         )
     }
 }
@@ -799,8 +895,12 @@ private fun DaftarSesiAkun(daftarAkun: List<Akun>, onBukaBrowser: (Akun) -> Unit
                             style = MaterialTheme.typography.bodyLarge)
                         Text(
                             buildString {
-                                append("Terakhir dibuka ${akun.terakhirDibuka}")
-                                akun.wilayahProxy?.let { append("  •  $it") }
+                                append(
+                                    if (akun.terakhirDibuka == "Belum dibuka")
+                                        "Belum dibuka"
+                                    else "Terakhir dibuka ${akun.terakhirDibuka}"
+                                )
+                                append("  •  ${akun.labelProxy}")
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -955,7 +1055,7 @@ fun LayarPengaturan(
         }
         item {
             KartuPanel("Tentang") {
-                Text("Kotak Segitiga 0.3.0",
+                Text("Kotak Segitiga 0.3.1",
                     style = MaterialTheme.typography.bodyLarge)
                 Text(
                     "Ruang multi-AI: chat grup, kartu skill, login browser " +
