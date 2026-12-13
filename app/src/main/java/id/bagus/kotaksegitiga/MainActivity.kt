@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.Surface
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -92,7 +93,12 @@ private fun AplikasiKotakSegitiga(modeTema: ModeTema, onModeTema: (ModeTema) -> 
 
     // Latar aplikasi global: preset gradasi atau foto custom + overlay redup
     // otomatis supaya teks tetap terbaca.
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground
+    ) {
+    Box(Modifier.fillMaxSize()) {
         val latar = latarAplikasi
         if (latar != null && latar in PilihanLatarPreset) {
             Box(
@@ -174,4 +180,5 @@ private fun AplikasiKotakSegitiga(modeTema: ModeTema, onModeTema: (ModeTema) -> 
             }
         }
     }
+}
 }
