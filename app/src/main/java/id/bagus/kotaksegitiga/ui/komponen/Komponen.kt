@@ -1,5 +1,7 @@
 package id.bagus.kotaksegitiga.ui.komponen
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -34,10 +37,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import id.bagus.kotaksegitiga.data.Akun
 import id.bagus.kotaksegitiga.data.PilihanAksen
 import id.bagus.kotaksegitiga.data.PilihanIkonPreset
+import id.bagus.kotaksegitiga.data.PilihanLatarPreset
 import id.bagus.kotaksegitiga.ui.tema.Spasi
 
 fun ikonPreset(id: String?): ImageVector? = when (id) {
@@ -55,6 +62,39 @@ fun ikonPreset(id: String?): ImageVector? = when (id) {
     "kerja" -> Icons.Filled.Work
     "headphone" -> Icons.Filled.Headphones
     else -> null
+}
+
+// Muat bitmap foto internal (avatar/latar custom), diingat per path.
+@Composable
+fun bitmapDariPath(path: String?): androidx.compose.ui.graphics.ImageBitmap? =
+    remember(path) {
+        path?.let {
+            runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull()
+        }
+    }
+
+// Gradasi preset latar kartu/aplikasi. "latar-aksen" mengikuti aksen akun.
+fun gradasiLatarPreset(id: String?, aksen: Color): Brush = when (id) {
+    "latar-samudra" -> Brush.linearGradient(listOf(Color(0xFF0B3B5B), Color(0xFF0891B2)))
+    "latar-senja" -> Brush.linearGradient(listOf(Color(0xFF7C2D12), Color(0xFFDB5FA8)))
+    "latar-hutan" -> Brush.linearGradient(listOf(Color(0xFF14532D), Color(0xFF3E9B4F)))
+    "latar-ungu" -> Brush.linearGradient(listOf(Color(0xFF3B2A6B), Color(0xFF7C6BD9)))
+    "latar-emas" -> Brush.linearGradient(listOf(Color(0xFF713F12), Color(0xFFD9A514)))
+    "latar-gelap" -> Brush.linearGradient(listOf(Color(0xFF111827), Color(0xFF374151)))
+    "latar-terang" -> Brush.linearGradient(listOf(Color(0xFFF5EFE4), Color(0xFFE8DCC8)))
+    else -> Brush.linearGradient(listOf(aksen, aksen.copy(alpha = 0.72f)))
+}
+
+fun labelLatarPreset(id: String): String = when (id) {
+    "latar-aksen" -> "Aksen"
+    "latar-samudra" -> "Samudra"
+    "latar-senja" -> "Senja"
+    "latar-hutan" -> "Hutan"
+    "latar-ungu" -> "Ungu"
+    "latar-emas" -> "Emas"
+    "latar-gelap" -> "Gelap"
+    "latar-terang" -> "Terang"
+    else -> id
 }
 
 // Avatar tiga lapis pola referensi: foto galeri -> ikon preset -> inisial,
@@ -77,8 +117,15 @@ fun AvatarAkun(
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
         contentAlignment = Alignment.Center
     ) {
+        val foto = bitmapDariPath(akun.fotoPath)
         val ikon = ikonPreset(akun.ikonPreset)
-        if (ikon != null) {
+        if (foto != null) {
+            Image(
+                bitmap = foto, contentDescription = akun.nama,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(ukuran.dp)
+            )
+        } else if (ikon != null) {
             Icon(ikon, contentDescription = akun.nama, tint = isi,
                 modifier = Modifier.size((ukuran * 0.52f).dp))
         } else {
@@ -108,25 +155,37 @@ fun KepalaLayar(judul: String, keterangan: String) {
 // Kartu dompet besar bergradasi aksen (deck geser di layar Akun).
 @Composable
 fun KartuDompetAkun(akun: Akun, onKetuk: () -> Unit, onKetukAvatar: () -> Unit) {
-    val gradasi = Brush.linearGradient(
-        listOf(akun.aksen, akun.aksen.copy(alpha = 0.72f))
-    )
+    val latarFoto = if (akun.latarKartu != null &&
+        akun.latarKartu !in PilihanLatarPreset
+    ) bitmapDariPath(akun.latarKartu) else null
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(188.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(gradasi)
+            .background(gradasiLatarPreset(akun.latarKartu, akun.aksen))
             .clickable { onKetuk() }
-            .padding(20.dp)
     ) {
+        if (latarFoto != null) {
+            Image(
+                bitmap = latarFoto, contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(188.dp)
+            )
+            // Overlay redup otomatis: teks putih tetap terbaca di foto apa pun.
+            Box(
+                Modifier.fillMaxWidth().height(188.dp)
+                    .background(Color.Black.copy(alpha = 0.42f))
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(188.dp).padding(20.dp)) {
         // Segitiga play samar, tanda Kotak Segitiga.
         Text(
             "▶", color = Color.White.copy(alpha = 0.16f),
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.align(Alignment.BottomEnd)
         )
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AvatarAkun(akun, ukuran = 52, diAtasAksen = true, onClick = onKetukAvatar)
                 Spacer(Modifier.width(Spasi.grup))
@@ -187,6 +246,7 @@ fun KartuDompetAkun(akun: Akun, onKetuk: () -> Unit, onKetukAvatar: () -> Unit) 
                 style = MaterialTheme.typography.labelSmall
             )
         }
+        }
     }
 }
 
@@ -241,7 +301,15 @@ fun TileAkun(akun: Akun, terpilih: Boolean, onKetuk: () -> Unit) {
 
 // Popup detail kuota ketuk-kartu: mingguan + tambahan, pola referensi.
 @Composable
-fun DialogKuota(akun: Akun, onTutup: () -> Unit) {
+fun DialogKuota(
+    akun: Akun,
+    onTutup: () -> Unit,
+    onBukaBrowser: (() -> Unit)? = null,
+    onAturProxy: (() -> Unit)? = null,
+    onCekIp: (() -> Unit)? = null,
+    hasilCekIp: String? = null,
+    onHapus: (() -> Unit)? = null
+) {
     AlertDialog(
         onDismissRequest = onTutup,
         confirmButton = { TextButton(onClick = onTutup) { Text("Tutup") } },
@@ -298,6 +366,37 @@ fun DialogKuota(akun: Akun, onTutup: () -> Unit) {
                     Text(it, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                hasilCekIp?.let {
+                    Spacer(Modifier.height(Spasi.grupKecil))
+                    Text(it, style = MaterialTheme.typography.bodyMedium)
+                }
+                Spacer(Modifier.height(Spasi.grup))
+                if (onBukaBrowser != null) {
+                    androidx.compose.material3.Button(
+                        onClick = onBukaBrowser,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = Spasi.sentuhMin)
+                    ) { Text("Buka browser akun ini") }
+                    Spacer(Modifier.height(Spasi.grupKecil))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
+                    if (onAturProxy != null) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onAturProxy,
+                            modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                        ) { Text("Atur proxy") }
+                    }
+                    if (onCekIp != null) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onCekIp,
+                            modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                        ) { Text("Cek IP") }
+                    }
+                    if (onHapus != null) {
+                        TextButton(onClick = onHapus) {
+                            Text("Hapus akun", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
             }
         }
     )
@@ -329,7 +428,11 @@ fun LembarAvatarWarna(
     akun: Akun,
     onPilihIkon: (String) -> Unit,
     onPilihAksen: (Color) -> Unit,
-    onTutup: () -> Unit
+    onTutup: () -> Unit,
+    onPilihFoto: (() -> Unit)? = null,
+    onHapusFoto: (() -> Unit)? = null,
+    onPilihLatarPreset: ((String) -> Unit)? = null,
+    onPilihLatarFoto: (() -> Unit)? = null
 ) {
     ModalBottomSheet(onDismissRequest = onTutup) {
         Column(
@@ -341,10 +444,26 @@ fun LembarAvatarWarna(
                 style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Foto dari galeri menyusul tahap 2. Sekarang ikon preset dan aksen warna.",
+                "Avatar: foto galeri, ikon preset, atau inisial. " +
+                    "Latar kartu: preset atau foto custom.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(Modifier.height(Spasi.grup))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
+                if (onPilihFoto != null) {
+                    androidx.compose.material3.Button(
+                        onClick = onPilihFoto,
+                        modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                    ) { Text("Foto avatar dari galeri") }
+                }
+                if (onHapusFoto != null && akun.fotoPath != null) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onHapusFoto,
+                        modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                    ) { Text("Hapus foto") }
+                }
+            }
             Spacer(Modifier.height(Spasi.grup))
             Row(horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)) {
                 PilihanIkonPreset.forEach { id ->
@@ -374,6 +493,64 @@ fun LembarAvatarWarna(
                     )
                 }
             }
+            if (onPilihLatarPreset != null) {
+                Spacer(Modifier.height(Spasi.grup))
+                Text("Latar kartu akun", style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(Spasi.grupKecil))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    PilihanLatarPreset.take(4).forEach { id ->
+                        Box(
+                            Modifier.size(56.dp, 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(gradasiLatarPreset(id, akun.aksen))
+                                .border(
+                                    width = if (akun.latarKartu == id) 3.dp else 0.dp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onPilihLatarPreset(id) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(labelLatarPreset(id), color = Color.White,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(Spasi.grupKecil))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    PilihanLatarPreset.drop(4).forEach { id ->
+                        Box(
+                            Modifier.size(56.dp, 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(gradasiLatarPreset(id, akun.aksen))
+                                .border(
+                                    width = if (akun.latarKartu == id) 3.dp else 0.dp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onPilihLatarPreset(id) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(labelLatarPreset(id), color = Color.White,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            if (onPilihLatarFoto != null) {
+                Spacer(Modifier.height(Spasi.grup))
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onPilihLatarFoto,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = Spasi.sentuhMin)
+                ) { Text("Latar kartu dari foto galeri") }
+            }
         }
     }
 }
@@ -381,7 +558,7 @@ fun LembarAvatarWarna(
 @Composable
 fun CatatanContoh() {
     Text(
-        text = "Data contoh — data asli masuk per tahap.",
+        text = "Akun tersimpan lokal di HP ini. Kuota/grup/proyek masih contoh tahap berikutnya.",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = Spasi.grup)
