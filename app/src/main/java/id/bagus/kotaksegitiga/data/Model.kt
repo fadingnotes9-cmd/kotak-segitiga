@@ -2,8 +2,8 @@ package id.bagus.kotaksegitiga.data
 
 import androidx.compose.ui.graphics.Color
 
-// Model data tahap 1. Data contoh ditandai jelas; backend nyata masuk
-// per tahap sesuai BLUEPRINT.md (akun & sesi tahap 2, chat grup tahap 3).
+// Model data. Data contoh ditandai jelas; backend nyata masuk per tahap
+// sesuai BLUEPRINT.md (akun & sesi tahap 2, chat grup tahap 3).
 
 enum class JenisAkun(val label: String) {
     CLAUDE("Muse"),
@@ -11,20 +11,38 @@ enum class JenisAkun(val label: String) {
     WEB("Situs web")
 }
 
+enum class StatusAkun(val label: String) {
+    AKTIF("Aktif"),
+    BARU("Baru"),
+    ISTIRAHAT("Istirahat")
+}
+
 data class Akun(
     val id: String,
     val nama: String,
     val jenis: JenisAkun,
     val aksen: Color,
-    val ikonPreset: String? = null,      // lapis 2 avatar
-    val fotoPath: String? = null,        // lapis 1 avatar (tahap 2)
-    val sisaKuotaPersen: Int? = null,    // monitor kuota ringkas
-    val wilayahProxy: String? = null,    // indikator proxy per akun
+    val ikonPreset: String? = null,       // lapis 2 avatar
+    val fotoPath: String? = null,         // lapis 1 avatar (tahap 2)
+    val status: StatusAkun = StatusAkun.AKTIF,
+    val paket: String = "Paket gratis",
+    val terakhirDibuka: String = "Baru saja",
+    val belumDibaca: Int = 0,
+    // Kuota ala popup token referensi: mingguan + tambahan.
+    val mingguanTerpakaiPersen: Int? = null,
+    val mingguanReset: String? = null,
+    val tambahanTerpakaiPersen: Int? = null,
+    val tambahanSisa: String? = null,
+    val terakhirSinkron: String? = null,
+    val wilayahProxy: String? = null,
     val ipTerlihat: String? = null
 ) {
     val inisial: String
         get() = nama.trim().split(" ")
             .take(2).joinToString("") { it.first().uppercase() }
+
+    val sisaMingguanPersen: Int?
+        get() = mingguanTerpakaiPersen?.let { 100 - it }
 }
 
 data class Grup(
@@ -64,25 +82,73 @@ data class ItemAntrean(
     val keterangan: String
 )
 
-// ---- Data contoh tahap 1 (bukan data asli) ----
+// Pilihan aksen warna kartu (pola referensi, warna pilihan kita).
+val PilihanAksen = listOf(
+    Color(0xFF0891B2), // cyan
+    Color(0xFF0D9488), // teal
+    Color(0xFF7C6BD9), // lavender
+    Color(0xFFDB5FA8), // pink
+    Color(0xFFF0762B), // oranye
+    Color(0xFFD9A514), // kuning
+    Color(0xFF3E9B4F), // hijau
+    Color(0xFF4F7DD9)  // biru
+)
+
+// Preset ikon avatar lapis 2 (selain inisial).
+val PilihanIkonPreset = listOf("inisial", "orang", "wajah", "petir", "kode", "kerja", "headphone")
+
+// ---- Data contoh (bukan data asli) ----
 object DataContoh {
     val akun = listOf(
-        Akun("a1", "SUMO", JenisAkun.CLAUDE, Color(0xFF22D3EE),
-            sisaKuotaPersen = 62, wilayahProxy = "Tanpa proxy (utama)"),
-        Akun("a2", "BagusUlya", JenisAkun.CLAUDE, Color(0xFFF0ABFC),
-            sisaKuotaPersen = 28, wilayahProxy = "Jakarta", ipTerlihat = "103.••.••.14"),
-        Akun("a3", "Otak Bawaan Lokal", JenisAkun.API, Color(0xFFFBBF24),
-            sisaKuotaPersen = 84, wilayahProxy = "Singapura", ipTerlihat = "128.••.••.7"),
-        Akun("a4", "Google Bagus", JenisAkun.WEB, Color(0xFF34D399),
-            wilayahProxy = "Jakarta", ipTerlihat = "103.••.••.21")
+        Akun(
+            "a1", "SUMO", JenisAkun.CLAUDE, PilihanAksen[0],
+            ikonPreset = "petir", status = StatusAkun.AKTIF,
+            terakhirDibuka = "2 menit lalu", belumDibaca = 2,
+            mingguanTerpakaiPersen = 38, mingguanReset = "Reset Selasa 15 Des",
+            tambahanTerpakaiPersen = 1, tambahanSisa = "Sisa 25 jt token",
+            terakhirSinkron = "Sinkron 19.45",
+            wilayahProxy = "Tanpa proxy (utama)"
+        ),
+        Akun(
+            "a2", "BagusUlya", JenisAkun.CLAUDE, PilihanAksen[3],
+            ikonPreset = "wajah", status = StatusAkun.AKTIF,
+            terakhirDibuka = "12 menit lalu",
+            mingguanTerpakaiPersen = 72, mingguanReset = "Reset Selasa 15 Des",
+            tambahanTerpakaiPersen = 0, tambahanSisa = "Sisa penuh",
+            terakhirSinkron = "Sinkron 19.40",
+            wilayahProxy = "Jakarta", ipTerlihat = "103.••.••.14"
+        ),
+        Akun(
+            "a3", "Otak Bawaan Lokal", JenisAkun.API, PilihanAksen[5],
+            ikonPreset = "kode", status = StatusAkun.AKTIF, paket = "API DeepSeek",
+            terakhirDibuka = "5 menit lalu",
+            mingguanTerpakaiPersen = 16, mingguanReset = "Saldo API",
+            tambahanSisa = "Saldo ±USD 1,64",
+            terakhirSinkron = "Sinkron 19.44",
+            wilayahProxy = "Singapura", ipTerlihat = "128.••.••.7"
+        ),
+        Akun(
+            "a4", "Google Bagus", JenisAkun.WEB, PilihanAksen[6],
+            ikonPreset = "orang", status = StatusAkun.BARU,
+            terakhirDibuka = "Belum dibuka",
+            wilayahProxy = "Jakarta", ipTerlihat = "103.••.••.21"
+        )
     )
 
+    // Aktivitas 7 hari untuk grafik kapsul Monitor (contoh).
+    val aktivitas7Hari = listOf(42, 68, 55, 90, 74, 100, 63)
+    val labelHari = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
+
     val grup = listOf(
-        Grup("g1", "Grup 1 — Kantor", listOf("Bagus", "SUMO", "BagusUlya", "Otak"),
+        Grup(
+            "g1", "Grup 1 — Kantor", listOf("Bagus", "SUMO", "BagusUlya", "Otak"),
             mandor = "SUMO", pesanTerakhir = "Blueprint Kotak Segitiga final kukunci.",
-            belumDibaca = 2),
-        Grup("g2", "Ruang Klip", listOf("Bagus", "SUMO"),
-            mandor = "SUMO", pesanTerakhir = "Slot 19.00 sudah terisi Lucia.")
+            belumDibaca = 2
+        ),
+        Grup(
+            "g2", "Ruang Klip", listOf("Bagus", "SUMO"),
+            mandor = "SUMO", pesanTerakhir = "Slot 19.00 sudah terisi Lucia."
+        )
     )
 
     val proyek = listOf(
