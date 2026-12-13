@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import id.bagus.kotaksegitiga.data.Akun
+import id.bagus.kotaksegitiga.data.StatusAkun
+import id.bagus.kotaksegitiga.data.catatAktivitasHariIni
 import id.bagus.kotaksegitiga.data.PilihanAksen
 import id.bagus.kotaksegitiga.data.PilihanLatarPreset
 import id.bagus.kotaksegitiga.data.hapusSandiProxy
@@ -47,21 +49,19 @@ import id.bagus.kotaksegitiga.ui.komponen.gradasiLatarPreset
 import id.bagus.kotaksegitiga.ui.layar.LayarAkun
 import id.bagus.kotaksegitiga.ui.layar.LayarMonitor
 import id.bagus.kotaksegitiga.ui.layar.LayarPengaturan
-import id.bagus.kotaksegitiga.ui.layar.LayarSesi
+import id.bagus.kotaksegitiga.ui.layar.LayarGrup
 import id.bagus.kotaksegitiga.ui.tema.ModeTema
 import id.bagus.kotaksegitiga.ui.tema.TemaKotakSegitiga
 import java.io.File
 
-// Empat tab pola referensi Muse Multi: Akun, Monitor, Sesi, Pengaturan.
-// Fitur kantor kita (Grup, Proyek, Vonis) hidup di dalam tab Sesi.
-// Tahap 2: akun persisten, browser terisolasi per akun, proxy per akun,
-// avatar/latar preset dan custom.
+// Empat tab sederhana pola referensi Muse Multi, pembeda kita di Grup:
+// Akun, Monitor, Grup, Pengaturan. Tidak ada halaman Proyek/Vonis/Sesi.
 private data class Tab(val label: String, val ikon: ImageVector)
 
 private val daftarTab = listOf(
     Tab("Akun", Icons.Filled.AccountCircle),
     Tab("Monitor", Icons.Filled.MonitorHeart),
-    Tab("Sesi", Icons.Filled.Devices),
+    Tab("Grup", Icons.Filled.Groups),
     Tab("Pengaturan", Icons.Filled.Settings)
 )
 
@@ -163,10 +163,20 @@ private fun AplikasiKotakSegitiga(modeTema: ModeTema, onModeTema: (ModeTema) -> 
                                 ?.let { runCatching { File(it).delete() } }
                             simpan()
                         },
-                        onBukaBrowser = { akunBrowser = it }
+                        onBukaBrowser = { akun ->
+                            val baru = akun.copy(
+                                status = StatusAkun.AKTIF,
+                                terakhirDibuka = "Baru saja"
+                            )
+                            val i = daftarAkun.indexOfFirst { it.id == baru.id }
+                            if (i >= 0) daftarAkun[i] = baru
+                            simpan()
+                            catatAktivitasHariIni(context)
+                            akunBrowser = baru
+                        }
                     )
                     1 -> LayarMonitor(daftarAkun)
-                    2 -> LayarSesi(daftarAkun, onBukaBrowser = { akunBrowser = it })
+                    2 -> LayarGrup()
                     else -> LayarPengaturan(
                         modeTema = modeTema,
                         onModeTema = onModeTema,
