@@ -115,6 +115,13 @@ fun ambilSandiProxy(context: Context, akunId: String): String =
     runCatching { prefRahasia(context).getString("proxy_$akunId", "") ?: "" }
         .getOrDefault("")
 
+fun simpanRahasia(context: Context, kunci: String, nilai: String) {
+    prefRahasia(context).edit().putString(kunci, nilai).apply()
+}
+
+fun ambilRahasia(context: Context, kunci: String): String =
+    runCatching { prefRahasia(context).getString(kunci, "") ?: "" }.getOrDefault("")
+
 fun hapusSandiProxy(context: Context, akunId: String) {
     runCatching { prefRahasia(context).edit().remove("proxy_$akunId").apply() }
 }
