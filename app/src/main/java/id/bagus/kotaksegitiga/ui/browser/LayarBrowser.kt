@@ -8,7 +8,10 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebSettings
 import android.webkit.WebViewClient
+import android.os.Message
 import android.app.DownloadManager
 import android.net.Uri
 import android.os.Environment
@@ -57,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +99,8 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
     val context = LocalContext.current
     var alamat by remember { mutableStateOf("https://muse.ai") }
     var memuat by remember { mutableStateOf(false) }
+    var progres by remember { mutableStateOf(0) }
+    var generasiWebView by remember { mutableStateOf(0) }
     var galat by remember { mutableStateOf<String?>(null) }
     var proxySiap by remember { mutableStateOf(false) }
     var proxyDitolak by remember { mutableStateOf(false) }
@@ -270,15 +276,36 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                 }
             }
         }
-        if (memuat) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (memuat) {
+            LinearProgressIndicator(
+                progress = { (progres.coerceIn(0, 100)) / 100f },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                "Memuat halaman… $progres%",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Spasi.grup, vertical = 2.dp)
+            )
+        }
         galat?.let { pesan ->
             Surface(color = MaterialTheme.colorScheme.errorContainer) {
-                Text(
-                    pesan,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.fillMaxWidth().padding(Spasi.grup)
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(Spasi.grup),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        pesan,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(onClick = {
+                        galat = null
+                        val wv = webView
+                        if (wv == null) generasiWebView++ else wv.reload()
+                    }) { Text("Coba lagi") }
+                }
             }
         }
         when {
@@ -301,18 +328,73 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                 Text("Menyiapkan profil dan proxy akun…",
                     style = MaterialTheme.typography.bodyLarge)
             }
-            else -> AndroidView(
+            else -> key(generasiWebView) { AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
                         pasangProfil(this, akun)
+                        setBackgroundColor(android.graphics.Color.WHITE)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        @Suppress("DEPRECATION")
+                        settings.databaseEnabled = true
                         settings.loadsImagesAutomatically = true
                         settings.mediaPlaybackRequiresUserGesture = false
+                        // User agent Chrome mobile wajar: buang penanda WebView
+                        // mentah ("; wv" dan "Version/x.x") dari UA bawaan,
+                        // versi Chrome aslinya dipertahankan. Situs modern
+                        // (muse.ai) menyajikan halaman kosong ke UA WebView.
+                        settings.userAgentString = settings.userAgentString
+                            .replace("; wv", "")
+                            .replace(Regex(" Version/[0-9.]+"), "")
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = true
+                        settings.setSupportZoom(true)
+                        settings.builtInZoomControls = true
+                        settings.displayZoomControls = false
+                        settings.textZoom = 100
+                        settings.mixedContentMode =
+                            WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        settings.javaScriptCanOpenWindowsAutomatically = true
+                        settings.setSupportMultipleWindows(true)
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = true
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                        webChromeClient = WebChromeClient()
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                progres = newProgress
+                                memuat = newProgress in 1..99
+                            }
+
+                            // Popup OAuth / target=_blank: muat di WebView
+                            // utama akun ini (profil sama), jangan mati diam.
+                            override fun onCreateWindow(
+                                view: WebView?, isDialog: Boolean,
+                                isUserGesture: Boolean, resultMsg: Message?
+                            ): Boolean {
+                                val induk = view ?: return false
+                                val anak = WebView(induk.context)
+                                pasangProfil(anak, akun)
+                                anak.settings.javaScriptEnabled = true
+                                anak.settings.domStorageEnabled = true
+                                anak.settings.userAgentString =
+                                    induk.settings.userAgentString
+                                anak.webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        v: WebView?, request: WebResourceRequest?
+                                    ): Boolean {
+                                        val tujuan = request?.url?.toString()
+                                        if (tujuan != null) induk.loadUrl(tujuan)
+                                        return true
+                                    }
+                                }
+                                val transport = resultMsg?.obj as? WebView.WebViewTransport
+                                transport?.webView = anak
+                                resultMsg?.sendToTarget()
+                                return true
+                            }
+                        }
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(
                                 view: WebView?, url: String?, favicon: Bitmap?
@@ -324,6 +406,38 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 memuat = false
                                 CookieManager.getInstance().flush()
+                            }
+
+                            override fun onRenderProcessGone(
+                                view: WebView?, detail: RenderProcessGoneDetail?
+                            ): Boolean {
+                                // Proses render mati = halaman hitam kosong.
+                                // Buang WebView rusak, tampilkan galat + Coba lagi
+                                // yang membuat WebView baru.
+                                memuat = false
+                                webView = null
+                                galat = "Halaman berhenti ditampilkan (proses " +
+                                    "render WebView mati). Ketuk Coba lagi untuk " +
+                                    "memuat ulang."
+                                return true
+                            }
+
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?, request: WebResourceRequest?
+                            ): Boolean {
+                                val url = request?.url?.toString() ?: return false
+                                if (url.startsWith("http://") ||
+                                    url.startsWith("https://") ||
+                                    url.startsWith("about:") ||
+                                    url.startsWith("data:") ||
+                                    url.startsWith("blob:")
+                                ) return false
+                                // Skema luar (intent:, tel:, mailto:, market:)
+                                // jangan membuat halaman kosong diam.
+                                galat = "Tautan ini membuka aplikasi lain dan " +
+                                    "tidak dimuat di browser akun: " +
+                                    url.substringBefore(':') + ":…"
+                                return true
                             }
 
                             override fun onReceivedError(
@@ -399,7 +513,7 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                         loadUrl(alamat)
                     }
                 }
-            )
+            ) }
         }
         if (!terisolasi) {
             Surface(color = MaterialTheme.colorScheme.errorContainer) {
