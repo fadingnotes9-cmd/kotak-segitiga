@@ -177,6 +177,18 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var pintasanTampil by remember { mutableStateOf(false) }
     var dialogIp by remember { mutableStateOf<String?>(null) }
+    var sudahMuatBersih by remember { mutableStateOf(false) }
+    val vpnAktif = remember {
+        runCatching {
+            val cm = context.getSystemService(
+                android.content.Context.CONNECTIVITY_SERVICE
+            ) as android.net.ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            caps?.hasTransport(
+                android.net.NetworkCapabilities.TRANSPORT_VPN
+            ) == true
+        }.getOrDefault(false)
+    }
     val scope = rememberCoroutineScope()
 
     fun normalisasi(teks: String): String {
@@ -345,6 +357,18 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                 }
             }
         }
+        if (vpnAktif) {
+            Surface(color = MaterialTheme.colorScheme.errorContainer) {
+                Text(
+                    "VPN/WARP sedang aktif untuk seluruh HP. Bila Muse " +
+                        "tampil hitam, matikan WARP di Pengaturan lalu " +
+                        "muat ulang — IP Cloudflare bisa ditolak muse.ai.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.fillMaxWidth().padding(Spasi.grupKecil)
+                )
+            }
+        }
         if (memuat) {
             LinearProgressIndicator(
                 progress = { (progres.coerceIn(0, 100)) / 100f },
@@ -371,6 +395,17 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                     )
                     Button(onClick = {
                         galat = null
+                        sudahMuatBersih = true
+                        val wv = webView
+                        if (wv == null) generasiWebView++
+                        else {
+                            wv.clearCache(true)
+                            alamat = "https://muse.ai/"
+                            wv.loadUrl("https://muse.ai/")
+                        }
+                    }) { Text("Muse bersih") }
+                    Button(onClick = {
+                        galat = null
                         val wv = webView
                         if (wv == null) generasiWebView++ else wv.reload()
                     }) { Text("Coba lagi") }
@@ -379,7 +414,7 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
         }
         when {
             proxyDitolak -> Box(
-                Modifier.fillMaxSize().padding(Spasi.tepiLayar),
+                Modifier.fillMaxWidth().weight(1f).padding(Spasi.tepiLayar),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -393,12 +428,18 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                     Button(onClick = onTutup) { Text("Tutup") }
                 }
             }
-            !proxySiap -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            !proxySiap -> Box(
+                Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
                 Text("Menyiapkan profil dan proxy akun…",
                     style = MaterialTheme.typography.bodyLarge)
             }
             else -> key(generasiWebView) { AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                // weight(1f), BUKAN fillMaxSize: di dalam Column fillMaxSize
+                // membuat WebView setinggi layar penuh + kepala, konten
+                // tengah muse.ai (100vh) jatuh di bawah lipatan = hitam.
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 factory = { ctx ->
                     WebView(ctx).apply {
                         konfigurasiWebView(this, akun)
@@ -500,6 +541,38 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 memuat = false
                                 flushCookieAkun(akun)
+                                // Deteksi halaman Muse kosong (hitam, hanya
+                                // pill bawah): ukur teks terlihat setelah
+                                // halaman menetap, lalu muat bersih sekali
+                                // tanpa parameter (aymh_complete dsb).
+                                val host = url?.let {
+                                    runCatching { Uri.parse(it).host }.getOrNull()
+                                }
+                                if (host == "muse.ai" && view != null) {
+                                    view.postDelayed({
+                                        view.evaluateJavascript(
+                                            "(function(){var t=document.body?" +
+                                                "document.body.innerText:'';" +
+                                                "return (t||'').trim().length;})()"
+                                        ) { hasil ->
+                                            val panjang = hasil?.toIntOrNull() ?: -1
+                                            if (panjang in 0..80) {
+                                                if (!sudahMuatBersih) {
+                                                    sudahMuatBersih = true
+                                                    view.clearCache(true)
+                                                    alamat = "https://muse.ai/"
+                                                    view.loadUrl("https://muse.ai/")
+                                                } else {
+                                                    galat = "Halaman Muse tampil " +
+                                                        "kosong/hitam. Ketuk Muse " +
+                                                        "bersih, dan bila WARP " +
+                                                        "aktif matikan dulu WARP " +
+                                                        "di Pengaturan."
+                                                }
+                                            }
+                                        }
+                                    }, 1500)
+                                }
                             }
 
                             override fun onRenderProcessGone(
