@@ -35,7 +35,14 @@ data class Akun(
     val tambahanSisa: String? = null,
     val terakhirSinkron: String? = null,
     val wilayahProxy: String? = null,
-    val ipTerlihat: String? = null
+    val ipTerlihat: String? = null,
+    // Tahap 2: proxy per akun (kata sandi TIDAK di sini, di penyimpanan terenkripsi)
+    val proxyHost: String? = null,
+    val proxyPort: Int? = null,
+    val proxyPengguna: String? = null,
+    val proxyAktif: Boolean = false,
+    // Latar kartu: id preset ("latar-...") atau path foto custom internal
+    val latarKartu: String? = null
 ) {
     val inisial: String
         get() = nama.trim().split(" ")
@@ -96,6 +103,12 @@ val PilihanAksen = listOf(
 
 // Preset ikon avatar lapis 2 (selain inisial).
 val PilihanIkonPreset = listOf("inisial", "orang", "wajah", "petir", "kode", "kerja", "headphone")
+
+// Preset latar kartu akun (selain foto custom dari galeri).
+val PilihanLatarPreset = listOf(
+    "latar-aksen", "latar-samudra", "latar-senja", "latar-hutan",
+    "latar-ungu", "latar-emas", "latar-gelap", "latar-terang"
+)
 
 // ---- Data contoh (bukan data asli) ----
 object DataContoh {
