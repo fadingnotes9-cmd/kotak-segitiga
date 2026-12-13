@@ -81,6 +81,44 @@ fun bersihkanProxy(selesai: () -> Unit = {}) {
     }
 }
 
+/**
+ * Cookie pihak ketiga HARUS dipasang pada CookieManager profil akun, bukan
+ * CookieManager.getInstance() (profil bawaan). Auth Muse/Google memakai
+ * cookie lintas domain; memasangnya ke profil bawaan membuat login di
+ * profil akun gagal diam-diam sementara situs biasa (Google) tetap jalan.
+ */
+fun terimaCookieAkun(webView: WebView, akun: Akun) {
+    try {
+        if (multiProfilDidukung()) {
+            val cm = ProfileStore.getInstance()
+                .getOrCreateProfile(namaProfil(akun)).cookieManager
+            cm.setAcceptCookie(true)
+            cm.setAcceptThirdPartyCookies(webView, true)
+        } else {
+            val cm = android.webkit.CookieManager.getInstance()
+            cm.setAcceptCookie(true)
+            cm.setAcceptThirdPartyCookies(webView, true)
+        }
+    } catch (e: Exception) {
+        runCatching {
+            val cm = android.webkit.CookieManager.getInstance()
+            cm.setAcceptCookie(true)
+            cm.setAcceptThirdPartyCookies(webView, true)
+        }
+    }
+}
+
+fun flushCookieAkun(akun: Akun) {
+    try {
+        if (multiProfilDidukung()) {
+            ProfileStore.getInstance().getProfile(namaProfil(akun))
+                ?.cookieManager?.flush()
+        } else {
+            android.webkit.CookieManager.getInstance().flush()
+        }
+    } catch (e: Exception) { /* abaikan */ }
+}
+
 /** Reset sesi satu akun: cookie + penyimpanan web profil itu saja. */
 fun resetSesiAkun(akun: Akun): Boolean {
     if (!multiProfilDidukung()) return false
