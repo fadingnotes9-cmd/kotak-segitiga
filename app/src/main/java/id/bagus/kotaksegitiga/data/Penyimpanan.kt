@@ -43,8 +43,6 @@ fun muatAkun(context: Context): MutableList<Akun> {
             Akun(
                 id = o.getString("id"),
                 nama = o.getString("nama"),
-                jenis = runCatching { JenisAkun.valueOf(o.optString("jenis", "CLAUDE")) }
-                    .getOrDefault(JenisAkun.CLAUDE),
                 aksen = Color(o.optInt("aksen", PilihanAksen[0].toArgb())),
                 ikonPreset = o.optString("ikonPreset").ifBlank { null },
                 fotoPath = o.optString("fotoPath").ifBlank { null },
@@ -58,7 +56,6 @@ fun muatAkun(context: Context): MutableList<Akun> {
                 tambahanTerpakaiPersen = if (o.has("tambahan")) o.optInt("tambahan") else null,
                 tambahanSisa = o.optString("tambahanSisa").ifBlank { null },
                 terakhirSinkron = o.optString("terakhirSinkron").ifBlank { null },
-                wilayahProxy = o.optString("wilayahProxy").ifBlank { null },
                 ipTerlihat = o.optString("ipTerlihat").ifBlank { null },
                 proxyHost = o.optString("proxyHost").ifBlank { null },
                 proxyPort = if (o.has("proxyPort")) o.optInt("proxyPort") else null,
@@ -76,7 +73,7 @@ fun simpanAkun(context: Context, daftar: List<Akun>) {
     val arr = JSONArray()
     daftar.forEach { a ->
         arr.put(JSONObject().apply {
-            put("id", a.id); put("nama", a.nama); put("jenis", a.jenis.name)
+            put("id", a.id); put("nama", a.nama)
             put("aksen", a.aksen.toArgb())
             a.ikonPreset?.let { put("ikonPreset", it) }
             a.fotoPath?.let { put("fotoPath", it) }
@@ -87,7 +84,6 @@ fun simpanAkun(context: Context, daftar: List<Akun>) {
             a.tambahanTerpakaiPersen?.let { put("tambahan", it) }
             a.tambahanSisa?.let { put("tambahanSisa", it) }
             a.terakhirSinkron?.let { put("terakhirSinkron", it) }
-            a.wilayahProxy?.let { put("wilayahProxy", it) }
             a.ipTerlihat?.let { put("ipTerlihat", it) }
             a.proxyHost?.let { put("proxyHost", it) }
             a.proxyPort?.let { put("proxyPort", it) }
@@ -193,6 +189,65 @@ fun cekIpKeluar(context: Context, akun: Akun): Result<String> {
         val ip = koneksi.inputStream.bufferedReader().readText().trim()
         if (ip.isBlank()) Result.failure(IllegalStateException("Jawaban IP kosong"))
         else Result.success(ip)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+}
+
+
+// ---- Preferensi sederhana (tema saklar pengaturan) ----
+
+fun muatSaklar(context: Context, kunci: String, bawaan: Boolean): Boolean =
+    context.getSharedPreferences(PREF_UMUM, Context.MODE_PRIVATE)
+        .getBoolean(kunci, bawaan)
+
+fun simpanSaklar(context: Context, kunci: String, nilai: Boolean) {
+    context.getSharedPreferences(PREF_UMUM, Context.MODE_PRIVATE)
+        .edit().putBoolean(kunci, nilai).apply()
+}
+
+// ---- Aktivitas nyata: hitung buka browser akun per hari (7 hari) ----
+
+private fun kunciHari(offsetHari: Int): String {
+    val kal = java.util.Calendar.getInstance()
+    kal.add(java.util.Calendar.DAY_OF_YEAR, -offsetHari)
+    return "aktivitas_%04d-%02d-%02d".format(
+        kal.get(java.util.Calendar.YEAR),
+        kal.get(java.util.Calendar.MONTH) + 1,
+        kal.get(java.util.Calendar.DAY_OF_MONTH)
+    )
+}
+
+fun catatAktivitasHariIni(context: Context) {
+    val pref = context.getSharedPreferences(PREF_UMUM, Context.MODE_PRIVATE)
+    val kunci = kunciHari(0)
+    pref.edit().putInt(kunci, pref.getInt(kunci, 0) + 1).apply()
+}
+
+/** 7 hari terakhir, lama ke baru: label hari Indonesia + jumlah buka akun. */
+fun muatAktivitas7Hari(context: Context): List<Pair<String, Int>> {
+    val pref = context.getSharedPreferences(PREF_UMUM, Context.MODE_PRIVATE)
+    val namaHari = listOf("Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
+    return (6 downTo 0).map { offset ->
+        val kal = java.util.Calendar.getInstance()
+        kal.add(java.util.Calendar.DAY_OF_YEAR, -offset)
+        val label = namaHari[kal.get(java.util.Calendar.DAY_OF_WEEK) - 1]
+        label to pref.getInt(kunciHari(offset), 0)
+    }
+}
+
+// ---- Latensi muse.ai (probe ringan, dipanggil dari IO) ----
+
+fun ukurLatensiMuse(): Result<Long> {
+    return try {
+        val mulai = System.nanoTime()
+        val koneksi = URL("https://muse.ai").openConnection() as HttpURLConnection
+        koneksi.connectTimeout = 8000
+        koneksi.readTimeout = 8000
+        koneksi.requestMethod = "HEAD"
+        koneksi.responseCode
+        koneksi.disconnect()
+        Result.success((System.nanoTime() - mulai) / 1_000_000)
     } catch (e: Exception) {
         Result.failure(e)
     }
