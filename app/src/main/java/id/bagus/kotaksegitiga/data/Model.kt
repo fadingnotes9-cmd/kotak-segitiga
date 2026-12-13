@@ -2,41 +2,34 @@ package id.bagus.kotaksegitiga.data
 
 import androidx.compose.ui.graphics.Color
 
-// Model data. Data contoh ditandai jelas; backend nyata masuk per tahap
-// sesuai BLUEPRINT.md (akun & sesi tahap 2, chat grup tahap 3).
-
-enum class JenisAkun(val label: String) {
-    CLAUDE("Muse"),
-    API("API"),
-    WEB("Situs web")
-}
+// Model data sederhana mengikuti pola referensi Muse Multi:
+// semua akun adalah akun Muse, tidak ada jenis akun yang membingungkan.
+// Pembeda kita: chat grup + kartu skill (tahap 3).
 
 enum class StatusAkun(val label: String) {
     AKTIF("Aktif"),
-    BARU("Baru"),
-    ISTIRAHAT("Istirahat")
+    BARU("Baru")
 }
 
 data class Akun(
     val id: String,
     val nama: String,
-    val jenis: JenisAkun,
     val aksen: Color,
     val ikonPreset: String? = null,       // lapis 2 avatar
-    val fotoPath: String? = null,         // lapis 1 avatar (tahap 2)
-    val status: StatusAkun = StatusAkun.AKTIF,
+    val fotoPath: String? = null,         // lapis 1 avatar
+    val status: StatusAkun = StatusAkun.BARU,
     val paket: String = "Paket gratis",
-    val terakhirDibuka: String = "Baru saja",
+    val terakhirDibuka: String = "Belum dibuka",
     val belumDibaca: Int = 0,
-    // Kuota ala popup token referensi: mingguan + tambahan.
+    // Kuota popup token: Weekly + Additional. Null = belum sinkron,
+    // ditampilkan jujur, tidak pernah persen contoh seolah nyata.
     val mingguanTerpakaiPersen: Int? = null,
     val mingguanReset: String? = null,
     val tambahanTerpakaiPersen: Int? = null,
     val tambahanSisa: String? = null,
     val terakhirSinkron: String? = null,
-    val wilayahProxy: String? = null,
     val ipTerlihat: String? = null,
-    // Tahap 2: proxy per akun (kata sandi TIDAK di sini, di penyimpanan terenkripsi)
+    // Proxy per akun (kata sandi TIDAK di sini, di penyimpanan terenkripsi)
     val proxyHost: String? = null,
     val proxyPort: Int? = null,
     val proxyPengguna: String? = null,
@@ -45,13 +38,17 @@ data class Akun(
     val latarKartu: String? = null
 ) {
     val inisial: String
-        get() = nama.trim().split(" ")
+        get() = nama.trim().split(" ").filter { it.isNotBlank() }
             .take(2).joinToString("") { it.first().uppercase() }
+            .ifBlank { "?" }
 
     val sisaMingguanPersen: Int?
         get() = mingguanTerpakaiPersen?.let { 100 - it }
 
-    // Label proxy HANYA dari pengaturan nyata akun, bukan data contoh lama.
+    val kuotaTersinkron: Boolean
+        get() = mingguanTerpakaiPersen != null || tambahanTerpakaiPersen != null
+
+    // Label proxy HANYA dari pengaturan nyata akun.
     val labelProxy: String
         get() = if (proxyAktif && !proxyHost.isNullOrBlank())
             "Proxy ${proxyHost}${proxyPort?.let { ":$it" } ?: ""}"
@@ -71,32 +68,10 @@ data class Grup(
     val belumDibaca: Int = 0
 )
 
-data class Proyek(
-    val id: String,
-    val nama: String,
-    val status: String,
-    val stok: String,
-    val jadwalBerikutnya: String
-)
-
-data class SlotPosting(
-    val jam: String,
-    val lini: String,
+data class PesanGrup(
+    val pengirim: String,
     val isi: String,
-    val terisi: Boolean
-)
-
-enum class JenisAntrean(val label: String) {
-    VONIS("Kotak vonis"),
-    PERSETUJUAN("Persetujuan tayang"),
-    VO("Kotak VO")
-}
-
-data class ItemAntrean(
-    val id: String,
-    val jenis: JenisAntrean,
-    val judul: String,
-    val keterangan: String
+    val dariSaya: Boolean = false
 )
 
 // Pilihan aksen warna kartu (pola referensi, warna pilihan kita).
@@ -120,43 +95,18 @@ val PilihanLatarPreset = listOf(
     "latar-ungu", "latar-emas", "latar-gelap", "latar-terang"
 )
 
-// ---- Data contoh (bukan data asli) ----
+// ---- Contoh awal (hanya sebelum ada akun nyata; kuota kosong = belum sinkron) ----
 object DataContoh {
     val akun = listOf(
         Akun(
-            "a1", "SUMO", JenisAkun.CLAUDE, PilihanAksen[0],
-            ikonPreset = "petir", status = StatusAkun.AKTIF,
-            terakhirDibuka = "2 menit lalu", belumDibaca = 2,
-            mingguanTerpakaiPersen = 38, mingguanReset = "Reset Selasa 15 Des",
-            tambahanTerpakaiPersen = 1, tambahanSisa = "Sisa 25 jt token",
-            terakhirSinkron = "Sinkron 19.45",
+            "a1", "SUMO", PilihanAksen[0],
+            ikonPreset = "petir", status = StatusAkun.BARU
         ),
         Akun(
-            "a2", "BagusUlya", JenisAkun.CLAUDE, PilihanAksen[3],
-            ikonPreset = "wajah", status = StatusAkun.AKTIF,
-            terakhirDibuka = "12 menit lalu",
-            mingguanTerpakaiPersen = 72, mingguanReset = "Reset Selasa 15 Des",
-            tambahanTerpakaiPersen = 0, tambahanSisa = "Sisa penuh",
-            terakhirSinkron = "Sinkron 19.40",
-        ),
-        Akun(
-            "a3", "Otak Bawaan Lokal", JenisAkun.API, PilihanAksen[5],
-            ikonPreset = "kode", status = StatusAkun.AKTIF, paket = "API DeepSeek",
-            terakhirDibuka = "5 menit lalu",
-            mingguanTerpakaiPersen = 16, mingguanReset = "Saldo API",
-            tambahanSisa = "Saldo ±USD 1,64",
-            terakhirSinkron = "Sinkron 19.44",
-        ),
-        Akun(
-            "a4", "Google Bagus", JenisAkun.WEB, PilihanAksen[6],
-            ikonPreset = "orang", status = StatusAkun.BARU,
-            terakhirDibuka = "Belum dibuka",
+            "a2", "BagusUlya", PilihanAksen[3],
+            ikonPreset = "wajah", status = StatusAkun.BARU
         )
     )
-
-    // Aktivitas 7 hari untuk grafik kapsul Monitor (contoh).
-    val aktivitas7Hari = listOf(42, 68, 55, 90, 74, 100, 63)
-    val labelHari = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 
     val grup = listOf(
         Grup(
@@ -170,34 +120,10 @@ object DataContoh {
         )
     )
 
-    val proyek = listOf(
-        Proyek("p1", "Kotak Segitiga — Klip", "3 klip tayang hari ini",
-            "Stok 9 klip (3 hari)", "Besok 06.30 Patung"),
-        Proyek("p2", "Konoha Now", "Klip 21 tayang 21.00",
-            "Antrean sampai 18 Des", "Besok 12.30 Klip 22"),
-        Proyek("p3", "siapa tahu", "Raja Sungai terjadwal",
-            "Stok habis, tangga ide siap", "Senin 09.00 Raja Sungai"),
-        Proyek("p4", "TikTok @sumobag", "Ep.5 menunggu VO",
-            "Naskah siap", "19.30 setelah VO masuk"),
-        Proyek("p5", "WiffLab", "EP1 tayang, pin tertahan",
-            "EP2 belum dibuat", "Menunggu cek aktivitas")
-    )
-
-    val slot = listOf(
-        SlotPosting("06.30", "Klip", "Patung FINAL", true),
-        SlotPosting("09.00", "siapa tahu", "Raja Sungai Toman vs Tapah", true),
-        SlotPosting("12.00", "Klip", "Pocong FINAL", true),
-        SlotPosting("12.30", "Konoha Now", "Klip 22", true),
-        SlotPosting("19.00", "Klip", "Jason Kerasukan", true),
-        SlotPosting("21.00", "Konoha Now", "Belum terisi", false)
-    )
-
-    val antrean = listOf(
-        ItemAntrean("v1", JenisAntrean.VONIS, "Stills Liger",
-            "Contact sheet menunggu vonis cocok/ulangi"),
-        ItemAntrean("v2", JenisAntrean.PERSETUJUAN, "Caption Klip 22",
-            "Menunggu persetujuan tayang 12.30"),
-        ItemAntrean("v3", JenisAntrean.VO, "Ep.5 Jaga Lingkaranmu",
-            "Naskah 100 kata, rekam 45-56 detik")
+    // Pesan contoh ruang grup; chat grup nyata menyusul tahap 3.
+    val pesanGrup = listOf(
+        PesanGrup("Bagus", "Kita buat mirip referensi saja, pembedanya chat grup dan transfer skill."),
+        PesanGrup("SUMO", "Siap, Bagus. Struktur disederhanakan, halaman proyek dihapus.", dariSaya = true),
+        PesanGrup("BagusUlya", "Kartu skill di bawah ini contohnya, semua anggota bisa melihat dan memasang.")
     )
 }
