@@ -2,7 +2,6 @@ package id.bagus.kotaksegitiga.ui.browser
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
-import android.webkit.CookieManager
 import android.webkit.HttpAuthHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -11,6 +10,16 @@ import android.webkit.WebView
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebSettings
 import android.webkit.WebViewClient
+import android.webkit.ConsoleMessage
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
+import android.webkit.SafeBrowsingResponse
+import android.webkit.ServiceWorkerController
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceResponse
+import android.net.http.SslError
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import android.os.Message
 import android.app.DownloadManager
 import android.net.Uri
@@ -77,7 +86,9 @@ import id.bagus.kotaksegitiga.data.Akun
 import id.bagus.kotaksegitiga.data.ambilSandiProxy
 import id.bagus.kotaksegitiga.sesi.bersihkanProxy
 import id.bagus.kotaksegitiga.sesi.multiProfilDidukung
+import id.bagus.kotaksegitiga.sesi.flushCookieAkun
 import id.bagus.kotaksegitiga.sesi.pasangProfil
+import id.bagus.kotaksegitiga.sesi.terimaCookieAkun
 import id.bagus.kotaksegitiga.sesi.proxyDidukung
 import id.bagus.kotaksegitiga.sesi.terapkanProxy
 import id.bagus.kotaksegitiga.ui.komponen.AvatarAkun
@@ -92,6 +103,64 @@ private val pintasan = listOf(
     "TikTok" to "https://www.tiktok.com",
     "Facebook" to "https://www.facebook.com"
 )
+
+
+/**
+ * Konfigurasi WebView untuk situs aplikasi modern (muse.ai).
+ * Dipakai WebView utama DAN popup OAuth supaya tidak ada perbedaan.
+ *
+ * Pelajaran v0.4.2 (Google bisa, Muse hitam):
+ * - Tema aplikasi gelap memicu penggelapan otomatis WebView; situs yang
+ *   sudah gelap (muse.ai) jadi hitam-di-atas-hitam. Matikan force dark.
+ * - useWideViewPort/loadWithOverviewMode membuat layout desktop 980px;
+ *   aplikasi responsif Muse salah hitung tinggi. Pakai viewport mobile.
+ * - Cookie pihak ketiga dipasang ke profil akun (terimaCookieAkun).
+ */
+@SuppressLint("SetJavaScriptEnabled")
+private fun konfigurasiWebView(wv: WebView, akun: Akun) {
+    pasangProfil(wv, akun)
+    wv.setBackgroundColor(android.graphics.Color.WHITE)
+    wv.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+    val st = wv.settings
+    st.javaScriptEnabled = true
+    st.domStorageEnabled = true
+    @Suppress("DEPRECATION") st.databaseEnabled = true
+    st.loadsImagesAutomatically = true
+    st.blockNetworkImage = false
+    st.blockNetworkLoads = false
+    st.cacheMode = WebSettings.LOAD_DEFAULT
+    st.mediaPlaybackRequiresUserGesture = false
+    st.userAgentString = st.userAgentString
+        .replace("; wv", "")
+        .replace(Regex(" Version/[0-9.]+"), "")
+    st.useWideViewPort = false
+    st.loadWithOverviewMode = false
+    st.setSupportZoom(true)
+    st.builtInZoomControls = true
+    st.displayZoomControls = false
+    st.textZoom = 100
+    st.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+    st.javaScriptCanOpenWindowsAutomatically = true
+    st.setSupportMultipleWindows(true)
+    st.allowFileAccess = false
+    st.allowContentAccess = true
+    st.setGeolocationEnabled(false)
+    if (android.os.Build.VERSION.SDK_INT >= 26) st.safeBrowsingEnabled = true
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+        WebSettingsCompat.setForceDark(st, WebSettingsCompat.FORCE_DARK_OFF)
+    }
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+        WebSettingsCompat.setAlgorithmicDarkeningAllowed(st, false)
+    }
+    // Service worker (PWA muse.ai): izinkan akses konten, jangan blokir jaringan.
+    runCatching {
+        val sw = ServiceWorkerController.getInstance().serviceWorkerWebSettings
+        sw.allowContentAccess = true
+        sw.allowFileAccess = false
+        sw.blockNetworkLoads = false
+    }
+    terimaCookieAkun(wv, akun)
+}
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -332,36 +401,53 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
-                        pasangProfil(this, akun)
-                        setBackgroundColor(android.graphics.Color.WHITE)
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        @Suppress("DEPRECATION")
-                        settings.databaseEnabled = true
-                        settings.loadsImagesAutomatically = true
-                        settings.mediaPlaybackRequiresUserGesture = false
-                        // User agent Chrome mobile wajar: buang penanda WebView
-                        // mentah ("; wv" dan "Version/x.x") dari UA bawaan,
-                        // versi Chrome aslinya dipertahankan. Situs modern
-                        // (muse.ai) menyajikan halaman kosong ke UA WebView.
-                        settings.userAgentString = settings.userAgentString
-                            .replace("; wv", "")
-                            .replace(Regex(" Version/[0-9.]+"), "")
-                        settings.useWideViewPort = true
-                        settings.loadWithOverviewMode = true
-                        settings.setSupportZoom(true)
-                        settings.builtInZoomControls = true
-                        settings.displayZoomControls = false
-                        settings.textZoom = 100
-                        settings.mixedContentMode =
-                            WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        settings.javaScriptCanOpenWindowsAutomatically = true
-                        settings.setSupportMultipleWindows(true)
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = true
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        konfigurasiWebView(this, akun)
+                        // Sekali di v0.4.3: buang cache HTTP basi dari muatan
+                        // hitam versi lama (service worker/asset lama bisa
+                        // menyajikan cangkang kosong terus). Cookie dan
+                        // penyimpanan login TIDAK disentuh.
+                        val prefs = ctx.getSharedPreferences(
+                            "browser", android.content.Context.MODE_PRIVATE
+                        )
+                        if (!prefs.getBoolean("cache_bersih_043", false)) {
+                            clearCache(true)
+                            prefs.edit().putBoolean("cache_bersih_043", true).apply()
+                        }
                         webChromeClient = object : WebChromeClient() {
+                            override fun onConsoleMessage(
+                                consoleMessage: ConsoleMessage?
+                            ): Boolean {
+                                // Galat JS halaman dicatat untuk diagnosis,
+                                // tidak ditampilkan sebagai banner spam.
+                                if (consoleMessage?.messageLevel() ==
+                                    ConsoleMessage.MessageLevel.ERROR
+                                ) {
+                                    android.util.Log.w(
+                                        "KotakSegitiga",
+                                        "JS: " + (consoleMessage.message() ?: "")
+                                    )
+                                }
+                                return true
+                            }
+
+                            override fun onPermissionRequest(request: PermissionRequest?) {
+                                // Hanya media terproteksi (DRM) yang diizinkan;
+                                // kamera/mikrofon ditolak (tidak ada izinnya),
+                                // supaya permintaan tidak menggantung halaman.
+                                val diizinkan = request?.resources?.filter {
+                                    it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                                }?.toTypedArray() ?: emptyArray()
+                                if (diizinkan.isNotEmpty()) request?.grant(diizinkan)
+                                else request?.deny()
+                            }
+
+                            override fun onGeolocationPermissionsShowPrompt(
+                                origin: String?,
+                                callback: GeolocationPermissions.Callback?
+                            ) {
+                                callback?.invoke(origin, false, false)
+                            }
+
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 progres = newProgress
                                 memuat = newProgress in 1..99
@@ -375,18 +461,26 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                             ): Boolean {
                                 val induk = view ?: return false
                                 val anak = WebView(induk.context)
-                                pasangProfil(anak, akun)
-                                anak.settings.javaScriptEnabled = true
-                                anak.settings.domStorageEnabled = true
-                                anak.settings.userAgentString =
-                                    induk.settings.userAgentString
+                                konfigurasiWebView(anak, akun)
+                                anak.webChromeClient = object : WebChromeClient() {
+                                    override fun onCloseWindow(window: WebView?) {
+                                        window?.destroy()
+                                    }
+                                }
                                 anak.webViewClient = object : WebViewClient() {
-                                    override fun shouldOverrideUrlLoading(
-                                        v: WebView?, request: WebResourceRequest?
-                                    ): Boolean {
-                                        val tujuan = request?.url?.toString()
-                                        if (tujuan != null) induk.loadUrl(tujuan)
-                                        return true
+                                    // Popup OAuth dibiarkan menyelesaikan alurnya
+                                    // sendiri di profil yang sama (opener/POST
+                                    // tidak dirusak). Begitu mendarat kembali
+                                    // di muse.ai, serahkan ke WebView utama.
+                                    override fun onPageFinished(v: WebView?, url: String?) {
+                                        flushCookieAkun(akun)
+                                        val host = url?.let {
+                                            runCatching { Uri.parse(it).host }.getOrNull()
+                                        }
+                                        if (host == "muse.ai" && url != null) {
+                                            induk.loadUrl(url)
+                                            v?.destroy()
+                                        }
                                     }
                                 }
                                 val transport = resultMsg?.obj as? WebView.WebViewTransport
@@ -405,7 +499,7 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 memuat = false
-                                CookieManager.getInstance().flush()
+                                flushCookieAkun(akun)
                             }
 
                             override fun onRenderProcessGone(
@@ -452,6 +546,44 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                                             " Proxy akun mungkin mati — koneksi TIDAK dialihkan ke IP asli."
                                         else ""
                                 }
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                errorResponse: WebResourceResponse?
+                            ) {
+                                if (request?.isForMainFrame == true &&
+                                    (errorResponse?.statusCode ?: 0) >= 400
+                                ) {
+                                    memuat = false
+                                    galat = "Situs menolak halaman ini " +
+                                        "(HTTP ${errorResponse?.statusCode}) di " +
+                                        "${request.url?.host ?: ""}. Ketuk Coba lagi; " +
+                                        "bila tetap, kirim screenshot ini."
+                                }
+                            }
+
+                            override fun onReceivedSslError(
+                                view: WebView?,
+                                handler: SslErrorHandler?,
+                                error: SslError?
+                            ) {
+                                handler?.cancel()
+                                memuat = false
+                                galat = "Sertifikat keamanan situs tidak valid, " +
+                                    "pemuatan dibatalkan demi keamanan."
+                            }
+
+                            override fun onSafeBrowsingHit(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                threatType: Int,
+                                callback: SafeBrowsingResponse?
+                            ) {
+                                callback?.backToSafety(true)
+                                galat = "Halaman ditandai berbahaya oleh Safe " +
+                                    "Browsing dan tidak dimuat."
                             }
 
                             override fun onReceivedHttpAuthRequest(
