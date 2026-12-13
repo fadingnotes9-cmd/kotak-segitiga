@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -30,12 +34,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import id.bagus.kotaksegitiga.data.Akun
@@ -64,7 +69,8 @@ import id.bagus.kotaksegitiga.ui.tema.Spasi
 private val pintasan = listOf(
     "Cek IP" to "https://api.ipify.org",
     "Google" to "https://www.google.com",
-    "Muse" to "https://claude.ai",
+    "Muse" to "https://muse.ai",
+    "Claude" to "https://claude.ai",
     "ChatGPT" to "https://chatgpt.com",
     "Instagram" to "https://www.instagram.com",
     "TikTok" to "https://www.tiktok.com",
@@ -82,6 +88,7 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
     var proxyDitolak by remember { mutableStateOf(false) }
     val terisolasi = remember { multiProfilDidukung() }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var pintasanTampil by remember { mutableStateOf(false) }
 
     fun normalisasi(teks: String): String {
         val t = teks.trim()
@@ -110,63 +117,117 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
+        // Kepala browser ramping dua baris (target <=15% tinggi layar):
+        // baris akun + baris alamat; pintasan terlipat, dibuka seperlunya.
         Surface(color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.padding(horizontal = Spasi.tepiLayar, vertical = Spasi.grupKecil)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AvatarAkun(akun, ukuran = 36)
+            Column(
+                Modifier.statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().height(44.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AvatarAkun(akun, ukuran = 32)
                     Spacer(Modifier.width(Spasi.grupKecil))
                     Column(Modifier.weight(1f)) {
-                        Text(akun.nama, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            when {
-                                akun.proxyAktif && !akun.proxyHost.isNullOrBlank() ->
-                                    "Proxy ${akun.proxyHost}:${akun.proxyPort}"
-                                else -> "Tanpa proxy"
-                            } + if (terisolasi) "  •  profil terisolasi"
-                            else "  •  profil TIDAK terisolasi di perangkat ini",
+                            akun.nama,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            akun.labelProxy +
+                                if (terisolasi) "  •  profil terisolasi"
+                                else "  •  profil TIDAK terisolasi",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (terisolasi) MaterialTheme.colorScheme.onSurfaceVariant
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (terisolasi)
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             else MaterialTheme.colorScheme.error
                         )
                     }
-                    IconButton(onClick = { webView?.let { if (it.canGoBack()) it.goBack() } }) {
+                    IconButton(
+                        onClick = { webView?.let { if (it.canGoBack()) it.goBack() } },
+                        modifier = Modifier.size(44.dp)
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
                     }
-                    IconButton(onClick = { webView?.reload() }) {
+                    IconButton(
+                        onClick = { webView?.reload() },
+                        modifier = Modifier.size(44.dp)
+                    ) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang")
                     }
-                    IconButton(onClick = onTutup) {
+                    IconButton(onClick = onTutup, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Filled.Close, contentDescription = "Tutup browser")
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth().height(44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil)
                 ) {
-                    pintasan.forEach { (label, url) ->
-                        AssistChip(
-                            onClick = {
-                                alamat = url
-                                if (proxySiap) webView?.loadUrl(url)
-                            },
-                            label = { Text(label) },
-                            modifier = Modifier.heightIn(min = Spasi.sentuhMin)
-                        )
+                    Surface(
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Box(
+                            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (alamat.isEmpty()) {
+                                Text(
+                                    "Alamat situs",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            BasicTextField(
+                                value = alamat,
+                                onValueChange = { alamat = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                                keyboardActions = KeyboardActions(onGo = {
+                                    val url = normalisasi(alamat); alamat = url
+                                    if (proxySiap) webView?.loadUrl(url)
+                                }),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    FilterChip(
+                        selected = pintasanTampil,
+                        onClick = { pintasanTampil = !pintasanTampil },
+                        label = { Text("Pintasan") },
+                        modifier = Modifier.height(44.dp)
+                    )
+                }
+                if (pintasanTampil) {
+                    Row(
+                        Modifier.fillMaxWidth().height(44.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spasi.grupKecil),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        pintasan.forEach { (label, url) ->
+                            AssistChip(
+                                onClick = {
+                                    alamat = url
+                                    pintasanTampil = false
+                                    if (proxySiap) webView?.loadUrl(url)
+                                },
+                                label = { Text(label) },
+                                modifier = Modifier.height(44.dp)
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(Spasi.grupKecil))
-                OutlinedTextField(
-                    value = alamat,
-                    onValueChange = { alamat = it },
-                    singleLine = true,
-                    label = { Text("Alamat situs") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = {
-                        val url = normalisasi(alamat); alamat = url
-                        if (proxySiap) webView?.loadUrl(url)
-                    }),
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
         if (memuat) LinearProgressIndicator(Modifier.fillMaxWidth())
