@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,7 +50,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import id.bagus.kotaksegitiga.data.Akun
 import id.bagus.kotaksegitiga.data.AnggotaApi
+import id.bagus.kotaksegitiga.data.judulPercakapanGrup
+import id.bagus.kotaksegitiga.data.ujiProtokolMuse
 import id.bagus.kotaksegitiga.data.GRUP_UTAMA_ID
 import id.bagus.kotaksegitiga.data.GRUP_UTAMA_NAMA
 import id.bagus.kotaksegitiga.data.JenisPesan
@@ -77,7 +81,10 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LayarGrup(namaAkunWebView: List<String> = emptyList()) {
+fun LayarGrup(
+    daftarAkun: List<Akun> = emptyList(),
+    onUbahAkun: (Akun) -> Unit = {}
+) {
     val context = LocalContext.current
     var keadaan by remember { mutableStateOf(muatKeadaanGrup(context)) }
     var ruangTerbuka by remember { mutableStateOf(false) }
@@ -89,6 +96,7 @@ fun LayarGrup(namaAkunWebView: List<String> = emptyList()) {
 
     if (ruangTerbuka) {
         RuangGrupNyata(
+            daftarAkun = daftarAkun,
             keadaan = keadaan,
             onUbah = { ubah(it) },
             onKembali = { ruangTerbuka = false }
@@ -151,15 +159,91 @@ fun LayarGrup(namaAkunWebView: List<String> = emptyList()) {
         }
         item {
             Text(
-                "Akun Muse di tab Akun adalah sesi WebView: mereka tidak bisa " +
-                    "ikut chat grup otomatis. Yang menjawab di grup adalah " +
-                    "anggota API di bawah ini" +
-                    if (namaAkunWebView.isNotEmpty())
-                        " (akun WebView-mu: ${namaAkunWebView.joinToString(", ")})."
-                    else ".",
+                "Akun Muse bisa ikut grup lewat protokol langsung seperti " +
+                    "SUMO, dinyalakan sadar per akun di bawah. Pesan grup " +
+                    "hanya tampil di ruang grup aplikasi ini; di sisi Muse " +
+                    "dipakai satu percakapan khusus berjudul " +
+                    "'${judulPercakapanGrup()}' per akun, disembunyikan dari " +
+                    "daftar chat browser akun di aplikasi ini. Jujur: di " +
+                    "muse.ai resmi percakapan khusus grup itu tetap ada " +
+                    "di akun tersebut karena server Muse menyimpannya.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        item {
+            Text("Akun Muse anggota grup", style = MaterialTheme.typography.titleMedium)
+        }
+        item {
+            Text(
+                "⚠ Jalur tidak resmi meniru klien web Muse (cara SUMO): " +
+                    "ada risiko pembatasan akun. Jangan pakai akun utamamu. " +
+                    "Mati secara bawaan; nyalakan hanya akun tambahan yang " +
+                    "sudah login di browser profilnya.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        if (daftarAkun.isEmpty()) {
+            item {
+                Text(
+                    "Belum ada akun Muse. Tambah akun di tab Akun dan login dulu.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        items(daftarAkun, key = { "muse-" + it.id }) { akun ->
+            var hasilUji by remember { mutableStateOf<String?>(null) }
+            val scopeUji = rememberCoroutineScope()
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                )
+            ) {
+                Column(Modifier.padding(Spasi.dalamKartu)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(akun.nama, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (akun.ikutGrup)
+                                    "Ikut grup lewat protokol langsung. " +
+                                        "Percakapan khusus: ${judulPercakapanGrup()}"
+                                else "Tidak ikut grup (bawaan mati).",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = akun.ikutGrup,
+                            onCheckedChange = { nyala ->
+                                onUbahAkun(akun.copy(ikutGrup = nyala))
+                            }
+                        )
+                    }
+                    if (akun.ikutGrup) {
+                        Spacer(Modifier.height(Spasi.grupKecil))
+                        OutlinedButton(
+                            onClick = {
+                                hasilUji = "Menguji protokol akun ${akun.nama}…"
+                                scopeUji.launch {
+                                    hasilUji = withContext(Dispatchers.IO) {
+                                        ujiProtokolMuse(context, akun)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = Spasi.sentuhMin)
+                        ) { Text("Uji protokol akun ini") }
+                        hasilUji?.let {
+                            Spacer(Modifier.height(Spasi.grupKecil))
+                            Text(it, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -416,6 +500,7 @@ private fun DialogAnggotaApi(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RuangGrupNyata(
+    daftarAkun: List<Akun>,
     keadaan: KeadaanGrup,
     onUbah: (KeadaanGrup) -> Unit,
     onKembali: () -> Unit
@@ -479,15 +564,23 @@ private fun RuangGrupNyata(
             )
         )
         val disebut = anggotaDisebut(teks, k.anggota)
-        val target = if (disebut.isNotEmpty()) disebut else k.anggota
-        if (target.isEmpty()) {
+        val akunGrup = daftarAkun.filter { it.ikutGrup }
+        val akunDisebut = akunGrup.filter { akun ->
+            teks.contains("@${akun.nama}", ignoreCase = true) ||
+                teks.contains(
+                    "@${akun.nama.replace(" ", "")}", ignoreCase = true
+                )
+        }
+        val adaMention = disebut.isNotEmpty() || akunDisebut.isNotEmpty()
+        val target = if (adaMention) disebut else k.anggota
+        val targetAkun = if (adaMention) akunDisebut else akunGrup
+        if (target.isEmpty() && targetAkun.isEmpty()) {
             k = k.copy(pesan = k.pesan + PesanChat(
                 id = "p${sekarang + 1}", grupId = GRUP_UTAMA_ID,
                 pengirim = "Sistem",
-                isi = "Belum ada anggota API yang bisa menjawab. Kembali ke " +
-                    "tab Grup, ketuk Tambah anggota, isi endpoint, model, " +
-                    "dan kunci API (contoh DeepSeek). Akun Muse WebView " +
-                    "tidak bisa menjawab otomatis di grup.",
+                isi = "Belum ada anggota yang bisa menjawab. Tambah " +
+                    "anggota API di tab Grup, atau nyalakan Ikut grup " +
+                    "pada akun Muse tambahan (protokol langsung).",
                 waktu = sekarang + 1, jenis = JenisPesan.SISTEM
             ))
             ubah(k)
@@ -499,6 +592,12 @@ private fun RuangGrupNyata(
                 id = "p${sekarang + 10 + i}", grupId = GRUP_UTAMA_ID,
                 pengirim = anggota.nama, isi = "Menulis…",
                 waktu = sekarang + 10 + i
+            )
+        } + targetAkun.mapIndexed { i, akun ->
+            PesanChat(
+                id = "p${sekarang + 100 + i}", grupId = GRUP_UTAMA_ID,
+                pengirim = akun.nama, isi = "Menulis…",
+                waktu = sekarang + 100 + i
             )
         }
         k = k.copy(pesan = k.pesan + penanda)
@@ -522,6 +621,23 @@ private fun RuangGrupNyata(
                     if (p.id == idPenanda) p.copy(isi = isiAkhir) else p
                 }))
             }
+        }        targetAkun.forEachIndexed { i, akun ->
+            val idPenanda = "p${sekarang + 100 + i}"
+            scope.launch {
+                val laporan = withContext(Dispatchers.IO) {
+                    ujiProtokolMuse(context, akun)
+                }
+                val isiAkhir = "⚠ Pesan grup belum terkirim ke akun ini. " +
+                    "Fondasi protokol langsung teruji sebagai berikut:\n" +
+                    laporan + "\nIsi pesan akan dikirim ke percakapan " +
+                    "khusus '${judulPercakapanGrup()}' begitu tahap Noise " +
+                    "selesai dipindah; pesan grup tidak masuk chat pribadi " +
+                    "akun mana pun di aplikasi ini."
+                val kini = keadaanTerkini.value
+                ubah(kini.copy(pesan = kini.pesan.map { p ->
+                    if (p.id == idPenanda) p.copy(isi = isiAkhir) else p
+                }))
+            }
         }
     }
 
@@ -534,9 +650,13 @@ private fun RuangGrupNyata(
             Column(Modifier.weight(1f)) {
                 Text(GRUP_UTAMA_NAMA, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (keadaan.anggota.isEmpty()) "Belum ada anggota API"
-                    else "Anggota API: " +
-                        keadaan.anggota.joinToString(", ") { "@${it.nama}" },
+                    run {
+                        val nama = keadaan.anggota.map { "@${it.nama}" } +
+                            daftarAkun.filter { it.ikutGrup }
+                                .map { "@${it.nama} (Muse)" }
+                        if (nama.isEmpty()) "Belum ada anggota grup"
+                        else "Anggota: " + nama.joinToString(", ")
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

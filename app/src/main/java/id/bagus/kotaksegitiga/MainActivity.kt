@@ -223,7 +223,14 @@ private fun AplikasiKotakSegitiga(modeTema: ModeTema, onModeTema: (ModeTema) -> 
                             }
                         }
                     )
-                    2 -> LayarGrup(namaAkunWebView = daftarAkun.map { it.nama })
+                    2 -> LayarGrup(
+                        daftarAkun = daftarAkun,
+                        onUbahAkun = { baru ->
+                            val i = daftarAkun.indexOfFirst { it.id == baru.id }
+                            if (i >= 0) daftarAkun[i] = baru
+                            simpan()
+                        }
+                    )
                     else -> LayarPengaturan(
                         modeTema = modeTema,
                         onModeTema = onModeTema,

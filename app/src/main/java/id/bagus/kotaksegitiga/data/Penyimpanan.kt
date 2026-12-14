@@ -61,7 +61,8 @@ fun muatAkun(context: Context): MutableList<Akun> {
                 proxyPort = if (o.has("proxyPort")) o.optInt("proxyPort") else null,
                 proxyPengguna = o.optString("proxyPengguna").ifBlank { null },
                 proxyAktif = o.optBoolean("proxyAktif", false),
-                latarKartu = o.optString("latarKartu").ifBlank { null }
+                latarKartu = o.optString("latarKartu").ifBlank { null },
+                ikutGrup = o.optBoolean("ikutGrup", false)
             )
         }
     } catch (e: Exception) {
@@ -90,6 +91,7 @@ fun simpanAkun(context: Context, daftar: List<Akun>) {
             a.proxyPengguna?.let { put("proxyPengguna", it) }
             put("proxyAktif", a.proxyAktif)
             a.latarKartu?.let { put("latarKartu", it) }
+            put("ikutGrup", a.ikutGrup)
         })
     }
     File(context.filesDir, BERKAS_AKUN).writeText(arr.toString())

@@ -35,7 +35,10 @@ data class Akun(
     val proxyPengguna: String? = null,
     val proxyAktif: Boolean = false,
     // Latar kartu: id preset ("latar-...") atau path foto custom internal
-    val latarKartu: String? = null
+    val latarKartu: String? = null,
+    // Ikut chat grup lewat protokol langsung: mati bawaan, dinyalakan
+    // sadar per akun (jalur tidak resmi, risiko pembatasan akun).
+    val ikutGrup: Boolean = false
 ) {
     val inisial: String
         get() = nama.trim().split(" ").filter { it.isNotBlank() }

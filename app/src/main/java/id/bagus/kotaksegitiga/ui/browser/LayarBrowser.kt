@@ -578,6 +578,27 @@ fun LayarBrowserAkun(akun: Akun, onTutup: () -> Unit) {
                                     runCatching { Uri.parse(it).host }.getOrNull()
                                 }
                                 if (host == "muse.ai" && view != null) {
+                                    // Chat grup tetap di grup: percakapan
+                                    // khusus grup disembunyikan dari daftar
+                                    // chat akun di aplikasi ini (penyaringan
+                                    // tampilan; di muse.ai resmi percakapan
+                                    // itu tetap ada di akun tersebut).
+                                    view.evaluateJavascript(
+                                        "(function(){var penanda=" +
+                                            "'[Grup Kotak Segitiga]';" +
+                                            "function saring(){document" +
+                                            ".querySelectorAll('a,li,[role=" +
+                                            "\'listitem\'],[role=\'button\']')" +
+                                            ".forEach(function(el){if(el" +
+                                            ".textContent&&el.textContent" +
+                                            ".indexOf(penanda)>=0){el.style" +
+                                            ".display='none';}});}" +
+                                            "saring();new MutationObserver" +
+                                            "(saring).observe(document.body," +
+                                            "{childList:true,subtree:true});" +
+                                            "})()",
+                                        null
+                                    )
                                     view.postDelayed({
                                         view.evaluateJavascript(
                                             "(function(){var t=document.body?" +
