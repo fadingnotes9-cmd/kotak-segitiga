@@ -621,7 +621,8 @@ private fun RuangGrupNyata(
                     if (p.id == idPenanda) p.copy(isi = isiAkhir) else p
                 }))
             }
-        }        targetAkun.forEachIndexed { i, akun ->
+        }
+        targetAkun.forEachIndexed { i, akun ->
             val idPenanda = "p${sekarang + 100 + i}"
             scope.launch {
                 val laporan = withContext(Dispatchers.IO) {
