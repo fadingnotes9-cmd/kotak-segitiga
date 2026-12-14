@@ -18,3 +18,9 @@ popup kuota Weekly/Additional), Monitor (RAM, ruang bebas, latensi
 muse.ai, aktivitas 7 hari, kuota per akun), Grup (daftar grup, ruang
 chat, kartu skill; chat nyata tahap 3), Pengaturan (tema, latar, saklar).
 Tidak ada halaman Proyek/Vonis/Sesi.
+
+Versi 0.5.1 — akun Muse bisa ikut grup lewat protokol langsung ala SUMO
+(saklar Ikut grup per akun, mati bawaan, peringatan risiko), chat grup
+tetap di grup (percakapan khusus grup disembunyikan dari daftar chat
+akun di aplikasi), tombol Uji protokol akun ini per tahap. Kirim/terima
+isi pesan akun Muse (tahap Noise + protobuf) belum dipindah utuh.
