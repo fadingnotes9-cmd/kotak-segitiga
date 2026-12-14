@@ -35,12 +35,14 @@ private fun koneksiMuse(
     cookie: String
 ): HttpURLConnection {
     val url = URL("https://muse.ai$jalur")
-    val koneksi = if (akun.proxyAktif && !akun.proxyHost.isNullOrBlank() &&
-        akun.proxyPort != null
+    val hostProxy = akun.proxyHost
+    val portProxy = akun.proxyPort
+    val koneksi = if (akun.proxyAktif && !hostProxy.isNullOrBlank() &&
+        portProxy != null
     ) {
         val proxy = Proxy(
             Proxy.Type.HTTP,
-            InetSocketAddress(akun.proxyHost, akun.proxyPort)
+            InetSocketAddress(hostProxy, portProxy)
         )
         url.openConnection(proxy) as HttpURLConnection
     } else {
